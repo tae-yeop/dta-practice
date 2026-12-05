@@ -375,21 +375,7 @@ function initWorkflow() {
     if (profile?.status === "success" && flow.stage === "input") goToStage("models");
   });
   $("next-results").addEventListener("click", () => goToStage("results"));
-  $("roadmap").addEventListener("click", () => {
-    const map = element("ol", undefined, "design-map");
-    for (const [name, status, detail, bridge] of [
-      ["추론 전 입력 검사", "사용 가능", "분자·서열과 공개 실험·구조 기록, 모델 입력 조건을 확인합니다.",
-        "모델 선택 → 실행 추적 · 목적과 예산에 맞춰 추천하거나 직접 선택한 모델을 실행합니다."],
-      ["출력 정리", "일부 구현", "결과 해석에서 모델별 원시 점수와 예측 대상·척도를 확인합니다. 공통 척도 변환은 설계 단계입니다."],
-      ["신뢰도·불일치 검증", "설계 단계", "모델별 오차와 학습 분포 이탈을 평가하고, 예측이 엇갈리면 추가 검증 여부를 판단합니다."],
-      ["융합·보정·기권", "설계 단계", "비교 가능한 결과를 통합하고 검증된 예측 구간이나 기권 사유를 보고합니다."],
-    ]) {
-      const row = element("li"); row.append(element("strong", name), element("span", status, "pill"), element("p", detail));
-      if (bridge) row.append(element("p", bridge, "design-bridge"));
-      map.append(row);
-    }
-    openModal("전체 분석 설계", [map]);
-  });
+  $("roadmap").addEventListener("click", openImplementationMap);
   $("history-close").addEventListener("click", () => $("history-sidebar").close());
   $("all-runs").addEventListener("click", () => $("toggle-history").click());
   clearRunView(); renderSpecimen(); goToStage("input", false);
