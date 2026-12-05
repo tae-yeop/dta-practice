@@ -15,6 +15,7 @@ def main():
     updated = original
     for tag, slot, filename in [
         ("style", "pipeline-styles", "pipeline.css"),
+        ("script", "pipeline-methods", "method-pipelines.js"),
         ("script", "pipeline-component", "implementation-map.js"),
     ]:
         start_tag = f'<{tag} id="{slot}">'
