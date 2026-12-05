@@ -100,6 +100,10 @@ I는 딥러닝 모델이 아니므로 학습 데이터셋과 사전학습 weight
 | Perses | 불필요 | Alchemical 변환 및 상대 자유에너지 연구용 도구 |
 
 
+## 방법별 전문 에이전트 분업안 (확장 실험)
+
+아래 역할은 A–I를 전문 에이전트로 나눠 비교할 때의 구성이다. 프로젝트의 기본 설계에서는 오케스트레이터가 분석 모듈을 호출하고, 추가 검사가 필요하면 검증 계획 에이전트에 위임한다. 현재 구현 범위와 방법별 책임은 [개발 로드맵의 에이전트 설계](development-roadmap.html#pipeline)에서 확인할 수 있다.
+
 담당 Agent	파이프라인	주요 입력	핵심 작업 및 다음 단계에 전달할 출력
 Evidence & Preparation Agent	공통 전처리	Drug SMILES, Protein ID/서열	정규화된 SMILES, 단백질 서열, 준비된 3D 구조, 포켓, 실험 데이터 출처
 Pairwise DTI Agent	A·B	SMILES, Protein sequence	여러 서열·그래프 모델의 DTI/DTA/MoA 예측 결과

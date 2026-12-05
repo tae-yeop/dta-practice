@@ -192,6 +192,7 @@ dta-pipeline {display:block;color:#213a30;font:14px/1.5 "Segoe UI","Malgun Gothi
 .pipe-legend .ready::before {background:#22634e}
 .pipe-legend .partial::before {border-color:#96681f;border-left-width:5px}
 .pipe-legend .planned::before {border-color:#596c60}
+.pipe-legend .candidate::before {border:1.5px dotted #637285}
 dta-pipeline .pipe-caption {margin:12px 0 6px;color:#4a6055;font-size:12px;font-weight:600}
 .pipe-board {background:#f7f9f7;border:1px solid #d8e1da;border-radius:9px;overflow:hidden}
 .pipe-board svg {display:block;width:100%;height:auto;font-family:inherit}
@@ -214,6 +215,8 @@ dta-pipeline[data-layout=compact] .pipe-board svg {max-width:485px;margin-inline
 .pipe-node .node-state {fill:#25664c;stroke:#25664c;stroke-width:1.5}
 .pipe-node.partial .node-state {fill:white;stroke:#845c20}
 .pipe-node.planned .node-state {fill:white;stroke:#5f7064}
+.pipe-node.candidate .node-box {stroke-dasharray:2 3}
+.pipe-node.candidate .node-state {fill:white;stroke:#637285;stroke-dasharray:2 1}
 .pipe-node .node-name {fill:#1c3529;font-size:16px;font-weight:650}
 .pipe-node .node-owner {fill:#40594b;font-size:13px}
 .pipe-node.delegated .node-owner {fill:#80551a}
@@ -229,18 +232,18 @@ dta-pipeline[data-layout=compact] .pipe-board svg {max-width:485px;margin-inline
 .pipe-directions button:focus-visible,.pipe-method-controls select:focus-visible {outline:2px solid #19634e;outline-offset:2px}
 dta-pipeline[data-view=methods] .pipe-board {overflow:auto;background:white}
 dta-pipeline[data-view=methods] .pipe-board svg {margin-inline:auto}
-.pipe-board [data-route=common] {--path:#586961;--wash:#f4f6f5}
-.pipe-board [data-route=A] {--path:#2e67a1;--wash:#eff6fd}
-.pipe-board [data-route=B] {--path:#357447;--wash:#f0f8ef}
-.pipe-board [data-route=C1] {--path:#7855a1;--wash:#f6f0fc}
-.pipe-board [data-route=C2] {--path:#9a487b;--wash:#fcf0f7}
-.pipe-board [data-route=D] {--path:#237773;--wash:#edf8f6}
-.pipe-board [data-route=E1] {--path:#9e6419;--wash:#fff5e4}
-.pipe-board [data-route=E2] {--path:#ab4936;--wash:#fff1ec}
-.pipe-board [data-route=F] {--path:#277491;--wash:#ecf7fb}
-.pipe-board [data-route=G] {--path:#9d435c;--wash:#fcf1f4}
-.pipe-board [data-route=H] {--path:#6f741e;--wash:#f7f8e9}
-.pipe-board [data-route=I] {--path:#565ca6;--wash:#f1f2fc}
+dta-pipeline [data-route=common] {--path:#586961;--wash:#f4f6f5}
+dta-pipeline [data-route=A] {--path:#2e67a1;--wash:#eff6fd}
+dta-pipeline [data-route=B] {--path:#357447;--wash:#f0f8ef}
+dta-pipeline [data-route=C1] {--path:#7855a1;--wash:#f6f0fc}
+dta-pipeline [data-route=C2] {--path:#9a487b;--wash:#fcf0f7}
+dta-pipeline [data-route=D] {--path:#237773;--wash:#edf8f6}
+dta-pipeline [data-route=E1] {--path:#9e6419;--wash:#fff5e4}
+dta-pipeline [data-route=E2] {--path:#ab4936;--wash:#fff1ec}
+dta-pipeline [data-route=F] {--path:#277491;--wash:#ecf7fb}
+dta-pipeline [data-route=G] {--path:#9d435c;--wash:#fcf1f4}
+dta-pipeline [data-route=H] {--path:#6f741e;--wash:#f7f8e9}
+dta-pipeline [data-route=I] {--path:#565ca6;--wash:#f1f2fc}
 .pipe-board marker path[data-route] {fill:var(--path)}
 .pipe-board .wire[data-route] {stroke:var(--path);stroke-width:1.7}
 .pipe-board .wire[data-route].highlight {stroke-width:3}
@@ -256,6 +259,16 @@ dta-pipeline[data-view=methods] .pipe-board svg {margin-inline:auto}
 .pipe-detail dl {display:grid;grid-template-columns:max-content 1fr;gap:6px 15px;margin:12px 0;padding-block:12px;border-block:1px solid #e0e8e2;font-size:13px}
 .pipe-detail dt {font-weight:600}.pipe-detail dd {margin:0;color:#435a4b}
 .pipe-detail p {margin:0;line-height:1.6}
+.pipe-detail .pipe-owner-link {margin-top:12px;color:#245a45}
+.pipe-owners {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:10px;margin-top:12px}
+.pipe-owners[hidden] {display:none}
+.pipe-owners section {padding:9px 13px;border:1px solid #cfddd4;border-left:3px solid #42725e;border-radius:6px;background:#f7faf8}
+.pipe-owners section:last-child {border-left-color:#92621e;background:#fcfaf5}
+dta-pipeline .pipe-owners h3 {margin:0;color:#223d30;font-size:14px;font-weight:650}
+dta-pipeline .pipe-owners p {margin:2px 0 6px;font-size:12px;color:#506055}
+.pipe-owner-links {display:flex;flex-wrap:wrap;gap:4px}
+.pipe-owner-links button {border:1px solid var(--wash);border-radius:4px;background:var(--wash);padding:2px 7px;color:var(--path);font-family:inherit;font-size:12px;font-weight:600;line-height:1.5;cursor:pointer}
+.pipe-owner-links button:hover,.pipe-owner-links button:focus-visible {border-color:var(--path)}
 @media(max-width:550px) {
   .pipe-header {gap:6px}
   .pipe-switches button {padding:6px 8px}
@@ -536,25 +549,19 @@ dta-pipeline[data-view=methods] .pipe-board svg {margin-inline:auto}
   }
   </script>
   <script id="pipeline-methods">
-/* A–I method families and proposed owners from docs/DTI.md. */
+/* A–I is the method catalogue. The two accountable agents belong to the proposed design. */
 const DtaMethodMap = (() => {
   "use strict";
-  const owners = {
-    preparation: ["입력 준비 에이전트", "Evidence & Preparation Agent"],
-    pair: ["쌍별 예측 에이전트", "Pairwise DTI Agent"],
-    embedding: ["임베딩 검색 에이전트", "Embedding Retrieval Agent"],
-    structure: ["구조 예측 에이전트", "Structure-aware Agent"],
-    docking: ["도킹 에이전트", "Docking Agent"],
-    folding: ["공동 접힘 에이전트", "Co-folding Agent"],
-    scoring: ["친화도 평가 에이전트", "Affinity Scoring Agent"],
-    network: ["생물 근거 에이전트", "Biological Evidence Agent"],
-    physics: ["자유에너지 에이전트", "Physics Refinement Agent"],
-    validation: ["검증·판정 에이전트", "Validation & Adjudication"]
+  const agents = {orchestrator:"오케스트레이터", verifier:"검증 계획 에이전트"};
+  const tasks = {
+    preparation:"입력·근거 준비", pair:"약물–표적 쌍 예측", embedding:"표현 비교·검색",
+    structure:"구조 기반 예측", docking:"결합 자세 생성", folding:"복합체 구조 예측",
+    scoring:"자세별 점수 비교", network:"생물학적 맥락 조사", physics:"자유에너지 계산",
+    validation:"검증·판정"
   };
   const modules = {};
-  function add(id, name, role, state, executor, output, description, lane, depth) {
-    const [owner, roleName] = owners[role];
-    modules[id] = {name, owner, roleName, state, executor, output, description, lane, depth};
+  function add(id, name, role, state, executor, output, description, lane, depth, owner = agents.orchestrator) {
+    modules[id] = {name, owner, task:tasks[role], state, executor, output, description, lane, depth};
   }
   add("input","SMILES + 단백질 서열","preparation","ready","웹·CLI·MCP","화합물과 표적의 입력 쌍",
     "화합물 SMILES와 단백질 전체 서열을 한 쌍으로 받습니다.",2,0);
@@ -568,32 +575,45 @@ const DtaMethodMap = (() => {
     "약물의 2D 분자 그래프와 단백질 서열을 사용합니다. 사용한 체크포인트와 원시 점수를 함께 기록합니다.",1.5,6);
   add("C1","C1 · 서열 임베딩","embedding","partial","ConPLex","쌍별 상호작용 점수·후보 검색 순위",
     "ConPLex의 쌍별 코사인 유사도는 실행할 수 있습니다. 임베딩 색인과 전체 후보에서 상위 결과를 검색하는 기능은 계획 단계입니다.",0,4);
-  add("C2","C2 · 포켓 임베딩","embedding","planned",null,"3D 포켓–화합물 유사도",
+  add("C2","C2 · 포켓 임베딩","embedding","candidate",null,"3D 포켓–화합물 유사도",
     "표적 구조에서 포켓을 준비한 후 화합물 표현과 비교해 후보를 검색하는 경로입니다.",1,3);
-  add("D","D · 구조 기반 DTA","structure","planned",null,"3D 표적을 반영한 DTI·DTA 예측",
+  add("D","D · 구조 기반 DTA","structure","candidate",null,"3D 표적을 반영한 DTI·DTA 예측",
     "약물 그래프와 단백질 3D 구조를 입력으로 받아 별도의 결합 자세 생성 없이 쌍을 평가합니다.",2,3);
-  add("E1","E1 · 탐색 도킹","docking","planned",null,"탐색한 결합 자세와 순위",
+  add("E1","E1 · 탐색 도킹","docking","candidate",null,"탐색한 결합 자세와 순위",
     "준비된 수용체·포켓과 리간드로 결합 자세를 탐색합니다. 생성된 좌표는 자세 검증으로 전달합니다.",3,3);
-  add("E2","E2 · 생성형 도킹","docking","planned",null,"생성한 결합 자세 후보",
+  add("E2","E2 · 생성형 도킹","docking","candidate",null,"생성한 결합 자세 후보",
     "단백질 구조와 리간드에서 결합 자세 후보를 생성하고, 자세 검증을 통과한 후보를 점수화합니다.",4,3);
   add("F","F · 복합체 공동 접힘","folding","ready","Boltz-2","예측 복합체 CIF·구조 신뢰도·모델 출력",
     "단백질 서열과 화합물로 복합체를 예측합니다. 구조와 모델 고유의 친화도 출력을 근거로 보관하고, 설계상 좌표는 자세 검증에도 전달합니다.",3,2);
-  add("G","G · 친화도 점수화","scoring","planned",null,"검증된 자세별 점수와 순위",
-    "외부 도킹 자세나 복합체를 공통 입력으로 받는 점수화 경로입니다. 현재 Boltz-2가 자체 복합체에서 반환하는 친화도는 F 경로의 출력입니다.",3.5,5);
-  add("H","H · 생물 네트워크","network","planned",null,"네트워크 연결과 생물학적 근거",
+  add("G","G · 친화도 점수화","scoring","candidate",null,"검증된 자세별 점수와 순위",
+    "외부 도킹 자세나 복합체를 공통 입력으로 받는 점수화 경로입니다. 현재 Boltz-2가 자체 복합체에서 반환하는 친화도는 F 경로의 출력입니다.",3.5,5,agents.verifier);
+  add("H","H · 생물 네트워크","network","candidate",null,"네트워크 연결과 생물학적 근거",
     "화합물·표적·질병 사이의 연결을 조회해 출처와 함께 전달합니다. 현재 프로파일러의 PubChem 실험 조회와 별도로 설계된 분석 경로입니다.",4,2);
-  add("I","I · 자유에너지","physics","planned",null,"자유에너지 추정값과 불확실성",
-    "정밀 비교가 필요하고 비교할 복합체와 계산 예산을 확보한 경우에 수행합니다. 추정값과 수렴 진단을 근거 통합으로 전달합니다.",3,7);
+  add("I","I · 자유에너지","physics","candidate",null,"자유에너지 추정값과 불확실성",
+    "정밀 비교가 필요하고 비교할 복합체와 계산 예산을 확보한 경우에 수행합니다. 추정값과 수렴 진단을 근거 통합으로 전달합니다.",3,7,agents.verifier);
   add("poseQC","결합 자세 검증","validation","planned",null,"검증된 자세·검사 결과",
-    "탐색 도킹, 생성형 도킹, 공동 접힘에서 받은 좌표의 적합성을 검사합니다. 통과한 자세를 친화도 점수화에 넘깁니다.",3.5,4);
+    "탐색 도킹, 생성형 도킹, 공동 접힘에서 받은 좌표의 적합성을 검사합니다. 통과한 자세를 친화도 점수화에 넘깁니다.",3.5,4,agents.verifier);
   add("precision","정밀 비교 필요?","validation","planned",null,"자유에너지 계산 여부",
-    "정밀 비교가 필요하면 자유에너지 계산을 요청하고, 현재 근거로 충분하면 바로 통합합니다.",3.5,6);
+    "비교할 복합체와 계산 예산을 검토해 자유에너지 계산을 요청하거나 현재 근거를 통합 단계로 반환합니다.",3.5,6,agents.verifier);
   add("integrate","근거 통합","validation","partial","모델별 결과 수집기","출처·척도·검증 상태를 갖춘 근거 묶음",
     "현재는 모델별 출력과 오류를 보존합니다. 계획된 통합 단계에서는 지표가 호환되는 결과끼리 비교하고 실험·구조·네트워크 근거와 불일치를 기록합니다.",2,8.45);
   add("conclusion","결합 예측·근거 보고","validation","planned",null,"결합 예측·신뢰도·불일치 또는 보류 사유",
     "표적·실험 지표별 근거, 불확실성, 해결되지 않은 충돌을 최종 보고에 함께 표시합니다.",2,9.45);
 
-  const routes = ["A","B","C1","C2","D","E1","E2","F","G","H","I"];
+  const criteria = {
+    A:"후보 순위를 비교할 때 CNN 또는 MPNN 중 적격 모델 하나를 선택합니다.",
+    B:"후보 순위에 약물의 분자 그래프 표현을 사용할 때 선택할 수 있습니다.",
+    C1:"한 쌍의 상호작용 점수는 ConPLex로 구합니다. 후보 라이브러리 검색에는 별도 색인이 필요합니다.",
+    C2:"표적의 결합 포켓이 정해져 있고 포켓에 맞는 후보를 검색할 때 검토합니다.",
+    D:"이용 가능한 표적 3D 구조가 있고 서열 기준선 대비 이득을 평가할 때 검토합니다.",
+    E1:"수용체와 포켓을 확보했고 결합 자세가 필요할 때 도킹 기준선으로 검토합니다.",
+    E2:"생성된 자세를 탐색 도킹 기준선과 비교할 연구 과제가 있을 때 검토합니다.",
+    F:"구조 조회에서 일치하는 자세를 찾지 못했거나 Boltz-2의 IC50 예측값을 요청했을 때 선택합니다.",
+    G:"서로 다른 도구가 만든 자세를 같은 기준으로 비교해야 할 때 검토합니다.",
+    H:"질병·경로·표적 네트워크가 연구 질문에 포함될 때 검토합니다. 기존 실험값은 입력 프로파일에서 조회합니다.",
+    I:"비교할 리간드와 복합체, 계산 예산이 정해진 자유에너지 연구에 사용합니다."
+  };
+  const routes = Object.keys(criteria);
   // Bends are in lane/depth units; the same dependency graph can be laid out in either direction.
   const dependencies = [];
   function connect(from, to, family = "common", via = [], ports = [.5,.5], label = "") {
@@ -627,11 +647,52 @@ const DtaMethodMap = (() => {
   connect("H","integrate","H",[[4.50,2.31],[4.50,8.10]],[.85,.96]);
   connect("integrate","conclusion");
 
-  const graph = {title:"분석 경로", caption:"전문 에이전트 배치안 · 실행 총괄은 오케스트레이터, 추가 검증은 검증 계획 에이전트", responsibility:"담당", edges:dependencies};
+  const graph = {title:"분석 경로", caption:"A–I 방법 카탈로그 · 각 방법을 선택하면 사용 조건을 볼 수 있습니다.", responsibility:"설계 책임", edges:dependencies};
+
+  const purposes = {
+    measurements:{name:"기존 실험값", caption:"요청한 지표의 측정 기록을 확인합니다. 기록이 부족하면 조회 또는 원자료 검토로 마칩니다."},
+    ranking:{name:"후보 순위", caption:"CNN과 MPNN 중 입력 조건과 예산에 맞는 모델 하나로 후보 순위를 비교합니다."},
+    interaction:{name:"상호작용 점수", model:"pairScore", family:"C1", caption:"ConPLex로 약물–표적 한 쌍의 상호작용 점수를 구합니다."},
+    pose:{name:"결합 자세", model:"F", family:"F", caption:"동일 리간드와 표적 사슬의 실험 구조를 먼저 확인합니다. 조회 후 일치 기록이 없을 때 복합체 예측을 검토합니다."},
+    ic50_prediction:{name:"IC50 예측", model:"F", family:"F", caption:"Boltz-2가 예측한 IC50 척도와 모델 출력을 기록합니다."}
+  };
+  function purposeFlow(id) {
+    const purpose = purposes[id];
+    const measurements = id === "measurements";
+    const middle = measurements ? 0 : .5;
+    const coordinates = {profile:[middle,0], router:[middle,1]};
+    const edges = [];
+    function link(from,to,kind = "common",via = [],ports = [.5,.5]) {
+      edges.push({from,to,kind,via,ports});
+    }
+    link("profile","router");
+    if (measurements) {
+      coordinates.routeEnd = [0,2];
+      link("router","routeEnd");
+    } else if (id === "ranking") {
+      Object.assign(coordinates, {noCandidate:[0,2],A:[0,3],B:[1,3],collector:[middle,4]});
+      link("router","noCandidate","common",[[0,1.48]],[.22,.5]);
+      link("router","A","A",[[0,2.55]]);
+      link("router","B","B",[[1,1.48]],[.78,.5]);
+      link("A","collector","A",[[middle-.16,3.5]],[.5,.32]);
+      link("B","collector","B",[[middle+.16,3.5]],[.5,.68]);
+    } else {
+      const stop = id === "pose" ? "routeEnd" : "noCandidate";
+      coordinates[stop] = [0,2];
+      coordinates[purpose.model] = [1,2];
+      coordinates.collector = [1,3];
+      link("router",stop,"common",[[0,1.5]],[.25,.5]);
+      link("router",purpose.model,purpose.family,[[1,1.5]],[.75,.5]);
+      link(purpose.model,"collector",purpose.family);
+    }
+    return {coordinates,edges,laneCount:measurements ? 1 : 2,lastDepth:Math.max(...Object.values(coordinates).map(p => p[1]))};
+  }
+
   function layout(focus, horizontal) {
-    const filtered = focus !== "all";
-    let edges = dependencies;
-    let ids = Object.keys(modules);
+    const purpose = Object.hasOwn(purposes,focus) ? purposeFlow(focus) : null;
+    const filtered = !purpose && focus !== "all";
+    let edges = purpose?.edges || dependencies;
+    let ids = Object.keys(purpose?.coordinates || modules);
     if (filtered) {
       // Include ancestors and descendants of the selected method, without crossing into siblings at a join.
       const selected = new Set([focus]);
@@ -653,8 +714,8 @@ const DtaMethodMap = (() => {
       edges = dependencies.filter(edge => selectedEdges.has(edge));
     }
     const boxes = {};
-    const coordinates = {};
-    let laneCount = 5, lastDepth = 9.45;
+    const coordinates = purpose?.coordinates || {};
+    let laneCount = purpose?.laneCount ?? 5, lastDepth = purpose?.lastDepth ?? 9.45;
     if (filtered) {
       const depths = [...new Set(ids.map(id => modules[id].depth))].sort((a,b) => a-b);
       const levels = depths.map(depth => ids.filter(id => modules[id].depth === depth).sort((a,b) => modules[a].lane-modules[b].lane));
@@ -663,7 +724,7 @@ const DtaMethodMap = (() => {
         coordinates[id] = [lane + (laneCount-level.length)/2,depth];
       }));
       lastDepth = levels.length-1;
-    } else {
+    } else if (!purpose) {
       for (const id of ids) coordinates[id] = [modules[id].lane,modules[id].depth];
     }
     const w = 184, h = 64;
@@ -715,17 +776,16 @@ const DtaMethodMap = (() => {
     });
     return {boxes,edges:lines,width:horizontal ? alongSize : acrossSize,height:horizontal ? acrossSize : alongSize};
   }
-  return {modules, graph, routes, layout};
+  return {agents, modules, graph, routes, criteria, purposes, layout};
 })();
   </script>
   <script id="pipeline-component">
 /* The standalone roadmap embeds this component via scripts/sync_roadmap.py. */
 (() => {
   "use strict";
-  const orchestrator = "오케스트레이터";
-  const verifier = "검증 계획 에이전트";
+  const {orchestrator, verifier} = DtaMethodMap.agents;
   const research = "연구·평가 실행기";
-  const statuses = {ready: "구현", partial: "일부 구현", planned: "계획"};
+  const statuses = {ready: "구현", partial: "일부 구현", planned: "계획", candidate: "확장 후보"};
   // The current owner is an executing module; the design owner is accountable for the stage.
   function stage(name, state, executor, owner, output, description) {
     return {name, state, executor, owner, output, description};
@@ -733,7 +793,7 @@ const DtaMethodMap = (() => {
   const modules = {
     ...DtaMethodMap.modules,
     profile: stage("입력 프로파일", "ready", "입력 프로파일러", orchestrator, "분자·서열·구조 프로파일",
-      "SMILES와 표적 서열을 식별하고 모델 입력 제약을 검사합니다. 체크포인트별 학습 목록이 있을 때만 중복과 최근접 사례를 조회합니다. 검증된 학습 분포 이탈 기준은 개발 대상입니다."),
+      "화합물과 표적을 식별하고 분자·서열 특성과 저장된 실험·구조 근거를 모읍니다. 갱신을 요청하면 공개 DB를 조회합니다. 모델별 적용 가능성은 라우터에서 평가합니다."),
     database: stage("공개 근거 조회", "ready", "입력 프로파일러", orchestrator, "실험값·구조 근거와 출처",
       "갱신을 요청하면 PubChem 실험 기록과 RCSB·PDBe의 표적 사슬–리간드 접촉 근거를 조사합니다. 결과를 입력 쌍에 저장해 다음 실행에서 재사용합니다."),
     router: stage("모델·근거 라우팅", "ready", "규칙 기반 라우터", orchestrator, "추천 모델 또는 근거 검토 결정",
@@ -742,6 +802,10 @@ const DtaMethodMap = (() => {
       "기존 실험값 요청에 맞는 측정 기록이 있거나, 자세 확인 요청에서 같은 리간드와 표적 사슬의 접촉이 확인되면 해당 근거를 반환하고 예측 경로를 종료합니다."),
     routeEnd: stage("근거 보고·추천 보류", "ready", "규칙 기반 라우터", orchestrator, "측정값·구조 기록 또는 조회·보류 사유",
       "조건이 맞는 실험값이나 기존 구조를 보고합니다. DB 미조회 시 조회를 제안하고, 근거가 부족하거나 적격 모델이 없으면 사유를 반환합니다. 이 분기에서는 모델을 실행하지 않습니다."),
+    noCandidate: stage("적격 모델 없음", "ready", "규칙 기반 라우터", orchestrator, "추천 보류 사유",
+      "입력, 가중치 또는 시간 예산 조건을 충족하는 모델이 없으면 제외 사유를 반환합니다."),
+    pairScore: stage("C1 · 쌍별 DTI 점수", "ready", "ConPLex", orchestrator, "약물–표적 한 쌍의 코사인 유사도",
+      "ConPLex가 화합물과 단백질 표현의 유사도를 계산합니다. 현재 출력은 보정 전 상호작용 점수입니다."),
     workers: stage("선택 모델 실행", "ready", "예측 도구", orchestrator, "모델별 원시 출력과 오류",
       "실행 워커가 입력 프로파일을 저장한 뒤 predict_dta를 호출합니다. CNN·MPNN·ConPLex·Boltz-2 중 선택한 모델을 현재는 순서대로 실행합니다. 목표 설계의 모델별 작업 배분도 같은 어댑터 경계를 사용합니다."),
     collector: stage("실행 결과 수집", "ready", "예측 도구", orchestrator, "모델별 결과·실패 사유",
@@ -778,7 +842,7 @@ const DtaMethodMap = (() => {
   const graphs = {
     methods: DtaMethodMap.graph,
     design: {
-      title: "에이전트 설계", caption: "오케스트레이터·검증 계획 에이전트 도입 예정", responsibility: "책임",
+      title: "에이전트 설계", caption: "두 에이전트는 도입 예정입니다. 현재 프로파일링·라우팅·모델 실행은 Python 모듈이 담당합니다.", responsibility: "책임",
       positions: {
         profile: cell(0,0,0,0), router: cell(1,0,1,0), evidence: cell(1,1,0,1),
         workers: cell(2,0,1,1), collector: cell(3,0,1,2), harmonize: cell(3,1,0,2),
@@ -860,7 +924,7 @@ const DtaMethodMap = (() => {
       this.graphId = "pipeline-" + (++instances);
       this.mode = "methods";
       this.direction = "vertical";
-      this.methodFocus = null;
+      this.methodFocus = "ranking";
       this.compact = this.clientWidth < 760;
       const header = html("div", undefined, "pipe-header");
       this.switches = html("div", undefined, "pipe-switches");
@@ -878,10 +942,16 @@ const DtaMethodMap = (() => {
       for (const [state, name] of Object.entries(statuses)) legend.append(html("span", name, state));
       header.append(this.switches, legend);
       this.methodControls = html("div", undefined, "pipe-method-controls");
-      const pathLabel = html("label","분석 경로");
+      const pathLabel = html("label","경로 선택");
       this.pathSelect = html("select");
-      this.pathSelect.add(new Option("A–I 전체","all"));
-      for (const id of DtaMethodMap.routes) this.pathSelect.add(new Option(modules[id].name,id));
+      const questions = html("optgroup");
+      questions.label = "요청 목적";
+      for (const [id, purpose] of Object.entries(DtaMethodMap.purposes)) questions.append(new Option(purpose.name,id));
+      const reference = html("optgroup");
+      reference.label = "참고 · 분석 방법";
+      reference.append(new Option("A–I 전체 참고도","all"));
+      for (const id of DtaMethodMap.routes) reference.append(new Option(modules[id].name,id));
+      this.pathSelect.append(questions,reference);
       this.pathSelect.onchange = () => { this.methodFocus = this.pathSelect.value; this.render(); };
       pathLabel.append(this.pathSelect);
       const directions = html("div",undefined,"pipe-directions");
@@ -895,6 +965,33 @@ const DtaMethodMap = (() => {
         directions.append(button);
       }
       this.methodControls.append(pathLabel,directions);
+      this.owners = html("div",undefined,"pipe-owners");
+      for (const [agent, owner] of Object.entries(DtaMethodMap.agents)) {
+        const card = html("section");
+        const heading = html("h3",owner);
+        heading.tabIndex = -1;
+        heading.id = this.graphId + "-" + agent;
+        card.setAttribute("aria-labelledby",heading.id);
+        const scope = owner === orchestrator ? "입력 조사 · 모델 선택 · 결과 보고" : "추가 검사 선택 · 검증 근거 반환";
+        const links = html("div",undefined,"pipe-owner-links");
+        for (const id of DtaMethodMap.routes.filter(id => modules[id].owner === owner)) {
+          const button = html("button",modules[id].name);
+          button.type = "button";
+          button.title = modules[id].name;
+          button.setAttribute("aria-label",modules[id].name + " 분석 경로 보기");
+          button.dataset.route = id;
+          button.onclick = () => {
+            this.mode = "methods";
+            this.methodFocus = id;
+            this.render();
+            this.board.querySelector('[data-node="'+id+'"]').focus();
+            this.openDetail(id);
+          };
+          links.append(button);
+        }
+        card.append(heading,html("p",scope),links);
+        this.owners.append(card);
+      }
       this.caption = html("p", undefined, "pipe-caption");
       this.board = html("div", undefined, "pipe-board");
       this.detail = html("dialog", undefined, "pipe-detail");
@@ -905,7 +1002,7 @@ const DtaMethodMap = (() => {
         const r = this.detail.getBoundingClientRect();
         if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) this.detail.close();
       };
-      this.replaceChildren(header, this.methodControls, this.caption, this.board, this.detail);
+      this.replaceChildren(header, this.methodControls, this.owners, this.caption, this.board, this.detail);
       this.render();
       this.observer = new ResizeObserver(([entry]) => {
         if (entry.contentRect.width && (entry.contentRect.width < 760) !== this.compact) {
@@ -920,7 +1017,9 @@ const DtaMethodMap = (() => {
       const g = graphs[this.mode], narrow = this.compact;
       const methods = this.mode === "methods";
       this.methodControls.hidden = !methods;
-      const focus = this.methodFocus || (narrow ? "A" : "all");
+      this.owners.hidden = this.mode !== "design";
+      const focus = this.methodFocus;
+      const purpose = methods && DtaMethodMap.purposes[focus];
       this.pathSelect.value = focus;
       for (const button of this.methodControls.querySelectorAll("button")) {
         button.setAttribute("aria-pressed",String(button.dataset.direction === this.direction));
@@ -930,7 +1029,7 @@ const DtaMethodMap = (() => {
       this.dataset.layout = narrow ? "compact" : "wide";
       const activeNode = this.contains(document.activeElement) && document.activeElement.dataset.node;
       for (const button of this.switches.children) button.setAttribute("aria-pressed", String(button.dataset.mode === this.mode));
-      this.caption.textContent = g.caption;
+      this.caption.textContent = purpose?.caption || (methods && DtaMethodMap.criteria[focus]) || g.caption;
       for (const [id, layouts] of Object.entries(g.positions || {})) {
         const [col,row] = layouts[Number(narrow)];
         boxes[id] = {x:(narrow ? 8 : 18) + col*(narrow ? 224 : 260), y:42+row*(narrow ? 111 : 119), w:narrow ? 160 : 208};
@@ -946,7 +1045,7 @@ const DtaMethodMap = (() => {
       if (methods) {
         // Keep labels legible when the whole network is wider than the viewport.
         // The scroll region is local to the diagram, including on narrow screens.
-        diagram.style.minWidth = Math.round(width * .84) + "px";
+        diagram.style.minWidth = (purpose && this.direction === "vertical" ? Math.min(300,Math.round(width*.84)) : Math.round(width*.84)) + "px";
         diagram.style.maxWidth = Math.round(width * 1.05) + "px";
       }
       const defs = svg("defs");
@@ -976,14 +1075,14 @@ const DtaMethodMap = (() => {
         const mod = modules[id], owner = this.mode === "current" ? mod.executor : mod.owner;
         const successors = edges.filter(e => e.from === id).map(e => modules[e.to].name);
         const name = [mod.name, statuses[mod.state], g.responsibility + " " + owner].join(", ");
-        const family = DtaMethodMap.routes.includes(id) ? id : "common";
+        const family = id === "pairScore" ? "C1" : DtaMethodMap.routes.includes(id) ? id : "common";
         const node = svg("g", {transform:"translate("+box.x+" "+box.y+")", class:"pipe-node " + mod.state + (owner === verifier ? " delegated" : ""),
           ...(methods ? {"data-route":family} : {}),
           role:"button", tabindex:0, "aria-haspopup":"dialog", "aria-label":name, "data-node":id});
         node.append(svg("title", {}, name + (successors.length ? ". 다음 단계 " + successors.join(", ") : ". 종료")),
           svg("rect",{width:box.w, height:64, rx:7, class:"node-box"}),
           svg("text",{x:12, y:28, class:"node-name"},mod.name),
-          svg("text",{x:12, y:51, class:"node-owner"},methods ? owner : g.responsibility + " · " + owner),
+          svg("text",{x:12, y:51, class:"node-owner"},(methods ? "설계" : g.responsibility) + " · " + owner),
           svg("circle",{cx:box.w-11, cy:10, r:4.3, class:"node-state"}));
         if (mod.state === "partial") {
           node.append(svg("path",{d:"M "+(box.w-11)+" 5.7 a 4.3 4.3 0 0 0 0 8.6 Z",fill:"#95671f"}));
@@ -1003,7 +1102,7 @@ const DtaMethodMap = (() => {
       }
       this.board.replaceChildren(diagram);
       if (methods && this.direction === "vertical" && this.board.clientWidth) {
-        const entry = boxes.input;
+        const entry = boxes.input || boxes.profile;
         const center = (entry.x+entry.w/2)/width * diagram.getBoundingClientRect().width;
         this.board.scrollLeft = Math.max(0,center-this.board.clientWidth/2);
       } else this.board.scrollLeft = 0;
@@ -1020,13 +1119,28 @@ const DtaMethodMap = (() => {
       const header = html("div",undefined,"pipe-detail-head");
       header.append(title,close);
       const info = html("dl");
-      const pairs = [["구현 상태", statuses[mod.state]], ["현재 실행 모듈", mod.executor || "미구현"],
-        [this.mode === "study" ? "평가 책임" : "설계 책임 에이전트", mod.roleName ? mod.owner + " · " + mod.roleName : mod.owner], ["산출물", mod.output]];
+      const pairs = [["모듈 상태", statuses[mod.state]], ["현재 실행 모듈", mod.executor || "미구현"],
+        [this.mode === "study" ? "평가 책임" : "설계 책임 (예정)", mod.owner]];
+      if (mod.task) pairs.push(["작업",mod.task]);
+      if (DtaMethodMap.criteria[id]) pairs.push(["선택 기준",DtaMethodMap.criteria[id]]);
+      pairs.push(["산출물",mod.output]);
       for (const [label,value] of pairs) info.append(html("dt",label),html("dd",value));
       const links = this.visibleEdges.filter(edge => edge.from === id);
       if (links.length) info.append(html("dt","다음 단계"),html("dd",links.map(edge =>
         modules[edge.to].name + (edge.label ? " ("+edge.label+")" : "")).join(" · ")));
       this.detail.replaceChildren(header,info,html("p",mod.description));
+      if (this.mode === "methods") {
+        const ownerLink = html("button",mod.owner + " 설계 보기 →","pipe-owner-link");
+        ownerLink.type = "button";
+        ownerLink.onclick = () => {
+          this.detail.close();
+          this.mode = "design";
+          this.render();
+          const agent = Object.keys(DtaMethodMap.agents).find(key => DtaMethodMap.agents[key] === mod.owner);
+          this.owners.querySelector("#"+this.graphId+"-"+agent).focus();
+        };
+        this.detail.append(ownerLink);
+      }
       this.detail.showModal();
     }
   }

@@ -12,6 +12,7 @@ dta-pipeline {display:block;color:#213a30;font:14px/1.5 "Segoe UI","Malgun Gothi
 .pipe-legend .ready::before {background:#22634e}
 .pipe-legend .partial::before {border-color:#96681f;border-left-width:5px}
 .pipe-legend .planned::before {border-color:#596c60}
+.pipe-legend .candidate::before {border:1.5px dotted #637285}
 dta-pipeline .pipe-caption {margin:12px 0 6px;color:#4a6055;font-size:12px;font-weight:600}
 .pipe-board {background:#f7f9f7;border:1px solid #d8e1da;border-radius:9px;overflow:hidden}
 .pipe-board svg {display:block;width:100%;height:auto;font-family:inherit}
@@ -34,6 +35,8 @@ dta-pipeline[data-layout=compact] .pipe-board svg {max-width:485px;margin-inline
 .pipe-node .node-state {fill:#25664c;stroke:#25664c;stroke-width:1.5}
 .pipe-node.partial .node-state {fill:white;stroke:#845c20}
 .pipe-node.planned .node-state {fill:white;stroke:#5f7064}
+.pipe-node.candidate .node-box {stroke-dasharray:2 3}
+.pipe-node.candidate .node-state {fill:white;stroke:#637285;stroke-dasharray:2 1}
 .pipe-node .node-name {fill:#1c3529;font-size:16px;font-weight:650}
 .pipe-node .node-owner {fill:#40594b;font-size:13px}
 .pipe-node.delegated .node-owner {fill:#80551a}
@@ -49,18 +52,18 @@ dta-pipeline[data-layout=compact] .pipe-board svg {max-width:485px;margin-inline
 .pipe-directions button:focus-visible,.pipe-method-controls select:focus-visible {outline:2px solid #19634e;outline-offset:2px}
 dta-pipeline[data-view=methods] .pipe-board {overflow:auto;background:white}
 dta-pipeline[data-view=methods] .pipe-board svg {margin-inline:auto}
-.pipe-board [data-route=common] {--path:#586961;--wash:#f4f6f5}
-.pipe-board [data-route=A] {--path:#2e67a1;--wash:#eff6fd}
-.pipe-board [data-route=B] {--path:#357447;--wash:#f0f8ef}
-.pipe-board [data-route=C1] {--path:#7855a1;--wash:#f6f0fc}
-.pipe-board [data-route=C2] {--path:#9a487b;--wash:#fcf0f7}
-.pipe-board [data-route=D] {--path:#237773;--wash:#edf8f6}
-.pipe-board [data-route=E1] {--path:#9e6419;--wash:#fff5e4}
-.pipe-board [data-route=E2] {--path:#ab4936;--wash:#fff1ec}
-.pipe-board [data-route=F] {--path:#277491;--wash:#ecf7fb}
-.pipe-board [data-route=G] {--path:#9d435c;--wash:#fcf1f4}
-.pipe-board [data-route=H] {--path:#6f741e;--wash:#f7f8e9}
-.pipe-board [data-route=I] {--path:#565ca6;--wash:#f1f2fc}
+dta-pipeline [data-route=common] {--path:#586961;--wash:#f4f6f5}
+dta-pipeline [data-route=A] {--path:#2e67a1;--wash:#eff6fd}
+dta-pipeline [data-route=B] {--path:#357447;--wash:#f0f8ef}
+dta-pipeline [data-route=C1] {--path:#7855a1;--wash:#f6f0fc}
+dta-pipeline [data-route=C2] {--path:#9a487b;--wash:#fcf0f7}
+dta-pipeline [data-route=D] {--path:#237773;--wash:#edf8f6}
+dta-pipeline [data-route=E1] {--path:#9e6419;--wash:#fff5e4}
+dta-pipeline [data-route=E2] {--path:#ab4936;--wash:#fff1ec}
+dta-pipeline [data-route=F] {--path:#277491;--wash:#ecf7fb}
+dta-pipeline [data-route=G] {--path:#9d435c;--wash:#fcf1f4}
+dta-pipeline [data-route=H] {--path:#6f741e;--wash:#f7f8e9}
+dta-pipeline [data-route=I] {--path:#565ca6;--wash:#f1f2fc}
 .pipe-board marker path[data-route] {fill:var(--path)}
 .pipe-board .wire[data-route] {stroke:var(--path);stroke-width:1.7}
 .pipe-board .wire[data-route].highlight {stroke-width:3}
@@ -76,6 +79,16 @@ dta-pipeline[data-view=methods] .pipe-board svg {margin-inline:auto}
 .pipe-detail dl {display:grid;grid-template-columns:max-content 1fr;gap:6px 15px;margin:12px 0;padding-block:12px;border-block:1px solid #e0e8e2;font-size:13px}
 .pipe-detail dt {font-weight:600}.pipe-detail dd {margin:0;color:#435a4b}
 .pipe-detail p {margin:0;line-height:1.6}
+.pipe-detail .pipe-owner-link {margin-top:12px;color:#245a45}
+.pipe-owners {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:10px;margin-top:12px}
+.pipe-owners[hidden] {display:none}
+.pipe-owners section {padding:9px 13px;border:1px solid #cfddd4;border-left:3px solid #42725e;border-radius:6px;background:#f7faf8}
+.pipe-owners section:last-child {border-left-color:#92621e;background:#fcfaf5}
+dta-pipeline .pipe-owners h3 {margin:0;color:#223d30;font-size:14px;font-weight:650}
+dta-pipeline .pipe-owners p {margin:2px 0 6px;font-size:12px;color:#506055}
+.pipe-owner-links {display:flex;flex-wrap:wrap;gap:4px}
+.pipe-owner-links button {border:1px solid var(--wash);border-radius:4px;background:var(--wash);padding:2px 7px;color:var(--path);font-family:inherit;font-size:12px;font-weight:600;line-height:1.5;cursor:pointer}
+.pipe-owner-links button:hover,.pipe-owner-links button:focus-visible {border-color:var(--path)}
 @media(max-width:550px) {
   .pipe-header {gap:6px}
   .pipe-switches button {padding:6px 8px}

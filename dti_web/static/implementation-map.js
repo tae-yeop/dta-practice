@@ -1,10 +1,9 @@
 /* The standalone roadmap embeds this component via scripts/sync_roadmap.py. */
 (() => {
   "use strict";
-  const orchestrator = "오케스트레이터";
-  const verifier = "검증 계획 에이전트";
+  const {orchestrator, verifier} = DtaMethodMap.agents;
   const research = "연구·평가 실행기";
-  const statuses = {ready: "구현", partial: "일부 구현", planned: "계획"};
+  const statuses = {ready: "구현", partial: "일부 구현", planned: "계획", candidate: "확장 후보"};
   // The current owner is an executing module; the design owner is accountable for the stage.
   function stage(name, state, executor, owner, output, description) {
     return {name, state, executor, owner, output, description};
@@ -12,7 +11,7 @@
   const modules = {
     ...DtaMethodMap.modules,
     profile: stage("입력 프로파일", "ready", "입력 프로파일러", orchestrator, "분자·서열·구조 프로파일",
-      "SMILES와 표적 서열을 식별하고 모델 입력 제약을 검사합니다. 체크포인트별 학습 목록이 있을 때만 중복과 최근접 사례를 조회합니다. 검증된 학습 분포 이탈 기준은 개발 대상입니다."),
+      "화합물과 표적을 식별하고 분자·서열 특성과 저장된 실험·구조 근거를 모읍니다. 갱신을 요청하면 공개 DB를 조회합니다. 모델별 적용 가능성은 라우터에서 평가합니다."),
     database: stage("공개 근거 조회", "ready", "입력 프로파일러", orchestrator, "실험값·구조 근거와 출처",
       "갱신을 요청하면 PubChem 실험 기록과 RCSB·PDBe의 표적 사슬–리간드 접촉 근거를 조사합니다. 결과를 입력 쌍에 저장해 다음 실행에서 재사용합니다."),
     router: stage("모델·근거 라우팅", "ready", "규칙 기반 라우터", orchestrator, "추천 모델 또는 근거 검토 결정",
@@ -21,6 +20,10 @@
       "기존 실험값 요청에 맞는 측정 기록이 있거나, 자세 확인 요청에서 같은 리간드와 표적 사슬의 접촉이 확인되면 해당 근거를 반환하고 예측 경로를 종료합니다."),
     routeEnd: stage("근거 보고·추천 보류", "ready", "규칙 기반 라우터", orchestrator, "측정값·구조 기록 또는 조회·보류 사유",
       "조건이 맞는 실험값이나 기존 구조를 보고합니다. DB 미조회 시 조회를 제안하고, 근거가 부족하거나 적격 모델이 없으면 사유를 반환합니다. 이 분기에서는 모델을 실행하지 않습니다."),
+    noCandidate: stage("적격 모델 없음", "ready", "규칙 기반 라우터", orchestrator, "추천 보류 사유",
+      "입력, 가중치 또는 시간 예산 조건을 충족하는 모델이 없으면 제외 사유를 반환합니다."),
+    pairScore: stage("C1 · 쌍별 DTI 점수", "ready", "ConPLex", orchestrator, "약물–표적 한 쌍의 코사인 유사도",
+      "ConPLex가 화합물과 단백질 표현의 유사도를 계산합니다. 현재 출력은 보정 전 상호작용 점수입니다."),
     workers: stage("선택 모델 실행", "ready", "예측 도구", orchestrator, "모델별 원시 출력과 오류",
       "실행 워커가 입력 프로파일을 저장한 뒤 predict_dta를 호출합니다. CNN·MPNN·ConPLex·Boltz-2 중 선택한 모델을 현재는 순서대로 실행합니다. 목표 설계의 모델별 작업 배분도 같은 어댑터 경계를 사용합니다."),
     collector: stage("실행 결과 수집", "ready", "예측 도구", orchestrator, "모델별 결과·실패 사유",
@@ -57,7 +60,7 @@
   const graphs = {
     methods: DtaMethodMap.graph,
     design: {
-      title: "에이전트 설계", caption: "오케스트레이터·검증 계획 에이전트 도입 예정", responsibility: "책임",
+      title: "에이전트 설계", caption: "두 에이전트는 도입 예정입니다. 현재 프로파일링·라우팅·모델 실행은 Python 모듈이 담당합니다.", responsibility: "책임",
       positions: {
         profile: cell(0,0,0,0), router: cell(1,0,1,0), evidence: cell(1,1,0,1),
         workers: cell(2,0,1,1), collector: cell(3,0,1,2), harmonize: cell(3,1,0,2),
@@ -139,7 +142,7 @@
       this.graphId = "pipeline-" + (++instances);
       this.mode = "methods";
       this.direction = "vertical";
-      this.methodFocus = null;
+      this.methodFocus = "ranking";
       this.compact = this.clientWidth < 760;
       const header = html("div", undefined, "pipe-header");
       this.switches = html("div", undefined, "pipe-switches");
@@ -157,10 +160,16 @@
       for (const [state, name] of Object.entries(statuses)) legend.append(html("span", name, state));
       header.append(this.switches, legend);
       this.methodControls = html("div", undefined, "pipe-method-controls");
-      const pathLabel = html("label","분석 경로");
+      const pathLabel = html("label","경로 선택");
       this.pathSelect = html("select");
-      this.pathSelect.add(new Option("A–I 전체","all"));
-      for (const id of DtaMethodMap.routes) this.pathSelect.add(new Option(modules[id].name,id));
+      const questions = html("optgroup");
+      questions.label = "요청 목적";
+      for (const [id, purpose] of Object.entries(DtaMethodMap.purposes)) questions.append(new Option(purpose.name,id));
+      const reference = html("optgroup");
+      reference.label = "참고 · 분석 방법";
+      reference.append(new Option("A–I 전체 참고도","all"));
+      for (const id of DtaMethodMap.routes) reference.append(new Option(modules[id].name,id));
+      this.pathSelect.append(questions,reference);
       this.pathSelect.onchange = () => { this.methodFocus = this.pathSelect.value; this.render(); };
       pathLabel.append(this.pathSelect);
       const directions = html("div",undefined,"pipe-directions");
@@ -174,6 +183,33 @@
         directions.append(button);
       }
       this.methodControls.append(pathLabel,directions);
+      this.owners = html("div",undefined,"pipe-owners");
+      for (const [agent, owner] of Object.entries(DtaMethodMap.agents)) {
+        const card = html("section");
+        const heading = html("h3",owner);
+        heading.tabIndex = -1;
+        heading.id = this.graphId + "-" + agent;
+        card.setAttribute("aria-labelledby",heading.id);
+        const scope = owner === orchestrator ? "입력 조사 · 모델 선택 · 결과 보고" : "추가 검사 선택 · 검증 근거 반환";
+        const links = html("div",undefined,"pipe-owner-links");
+        for (const id of DtaMethodMap.routes.filter(id => modules[id].owner === owner)) {
+          const button = html("button",modules[id].name);
+          button.type = "button";
+          button.title = modules[id].name;
+          button.setAttribute("aria-label",modules[id].name + " 분석 경로 보기");
+          button.dataset.route = id;
+          button.onclick = () => {
+            this.mode = "methods";
+            this.methodFocus = id;
+            this.render();
+            this.board.querySelector('[data-node="'+id+'"]').focus();
+            this.openDetail(id);
+          };
+          links.append(button);
+        }
+        card.append(heading,html("p",scope),links);
+        this.owners.append(card);
+      }
       this.caption = html("p", undefined, "pipe-caption");
       this.board = html("div", undefined, "pipe-board");
       this.detail = html("dialog", undefined, "pipe-detail");
@@ -184,7 +220,7 @@
         const r = this.detail.getBoundingClientRect();
         if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) this.detail.close();
       };
-      this.replaceChildren(header, this.methodControls, this.caption, this.board, this.detail);
+      this.replaceChildren(header, this.methodControls, this.owners, this.caption, this.board, this.detail);
       this.render();
       this.observer = new ResizeObserver(([entry]) => {
         if (entry.contentRect.width && (entry.contentRect.width < 760) !== this.compact) {
@@ -199,7 +235,9 @@
       const g = graphs[this.mode], narrow = this.compact;
       const methods = this.mode === "methods";
       this.methodControls.hidden = !methods;
-      const focus = this.methodFocus || (narrow ? "A" : "all");
+      this.owners.hidden = this.mode !== "design";
+      const focus = this.methodFocus;
+      const purpose = methods && DtaMethodMap.purposes[focus];
       this.pathSelect.value = focus;
       for (const button of this.methodControls.querySelectorAll("button")) {
         button.setAttribute("aria-pressed",String(button.dataset.direction === this.direction));
@@ -209,7 +247,7 @@
       this.dataset.layout = narrow ? "compact" : "wide";
       const activeNode = this.contains(document.activeElement) && document.activeElement.dataset.node;
       for (const button of this.switches.children) button.setAttribute("aria-pressed", String(button.dataset.mode === this.mode));
-      this.caption.textContent = g.caption;
+      this.caption.textContent = purpose?.caption || (methods && DtaMethodMap.criteria[focus]) || g.caption;
       for (const [id, layouts] of Object.entries(g.positions || {})) {
         const [col,row] = layouts[Number(narrow)];
         boxes[id] = {x:(narrow ? 8 : 18) + col*(narrow ? 224 : 260), y:42+row*(narrow ? 111 : 119), w:narrow ? 160 : 208};
@@ -225,7 +263,7 @@
       if (methods) {
         // Keep labels legible when the whole network is wider than the viewport.
         // The scroll region is local to the diagram, including on narrow screens.
-        diagram.style.minWidth = Math.round(width * .84) + "px";
+        diagram.style.minWidth = (purpose && this.direction === "vertical" ? Math.min(300,Math.round(width*.84)) : Math.round(width*.84)) + "px";
         diagram.style.maxWidth = Math.round(width * 1.05) + "px";
       }
       const defs = svg("defs");
@@ -255,14 +293,14 @@
         const mod = modules[id], owner = this.mode === "current" ? mod.executor : mod.owner;
         const successors = edges.filter(e => e.from === id).map(e => modules[e.to].name);
         const name = [mod.name, statuses[mod.state], g.responsibility + " " + owner].join(", ");
-        const family = DtaMethodMap.routes.includes(id) ? id : "common";
+        const family = id === "pairScore" ? "C1" : DtaMethodMap.routes.includes(id) ? id : "common";
         const node = svg("g", {transform:"translate("+box.x+" "+box.y+")", class:"pipe-node " + mod.state + (owner === verifier ? " delegated" : ""),
           ...(methods ? {"data-route":family} : {}),
           role:"button", tabindex:0, "aria-haspopup":"dialog", "aria-label":name, "data-node":id});
         node.append(svg("title", {}, name + (successors.length ? ". 다음 단계 " + successors.join(", ") : ". 종료")),
           svg("rect",{width:box.w, height:64, rx:7, class:"node-box"}),
           svg("text",{x:12, y:28, class:"node-name"},mod.name),
-          svg("text",{x:12, y:51, class:"node-owner"},methods ? owner : g.responsibility + " · " + owner),
+          svg("text",{x:12, y:51, class:"node-owner"},(methods ? "설계" : g.responsibility) + " · " + owner),
           svg("circle",{cx:box.w-11, cy:10, r:4.3, class:"node-state"}));
         if (mod.state === "partial") {
           node.append(svg("path",{d:"M "+(box.w-11)+" 5.7 a 4.3 4.3 0 0 0 0 8.6 Z",fill:"#95671f"}));
@@ -282,7 +320,7 @@
       }
       this.board.replaceChildren(diagram);
       if (methods && this.direction === "vertical" && this.board.clientWidth) {
-        const entry = boxes.input;
+        const entry = boxes.input || boxes.profile;
         const center = (entry.x+entry.w/2)/width * diagram.getBoundingClientRect().width;
         this.board.scrollLeft = Math.max(0,center-this.board.clientWidth/2);
       } else this.board.scrollLeft = 0;
@@ -299,13 +337,28 @@
       const header = html("div",undefined,"pipe-detail-head");
       header.append(title,close);
       const info = html("dl");
-      const pairs = [["구현 상태", statuses[mod.state]], ["현재 실행 모듈", mod.executor || "미구현"],
-        [this.mode === "study" ? "평가 책임" : "설계 책임 에이전트", mod.roleName ? mod.owner + " · " + mod.roleName : mod.owner], ["산출물", mod.output]];
+      const pairs = [["모듈 상태", statuses[mod.state]], ["현재 실행 모듈", mod.executor || "미구현"],
+        [this.mode === "study" ? "평가 책임" : "설계 책임 (예정)", mod.owner]];
+      if (mod.task) pairs.push(["작업",mod.task]);
+      if (DtaMethodMap.criteria[id]) pairs.push(["선택 기준",DtaMethodMap.criteria[id]]);
+      pairs.push(["산출물",mod.output]);
       for (const [label,value] of pairs) info.append(html("dt",label),html("dd",value));
       const links = this.visibleEdges.filter(edge => edge.from === id);
       if (links.length) info.append(html("dt","다음 단계"),html("dd",links.map(edge =>
         modules[edge.to].name + (edge.label ? " ("+edge.label+")" : "")).join(" · ")));
       this.detail.replaceChildren(header,info,html("p",mod.description));
+      if (this.mode === "methods") {
+        const ownerLink = html("button",mod.owner + " 설계 보기 →","pipe-owner-link");
+        ownerLink.type = "button";
+        ownerLink.onclick = () => {
+          this.detail.close();
+          this.mode = "design";
+          this.render();
+          const agent = Object.keys(DtaMethodMap.agents).find(key => DtaMethodMap.agents[key] === mod.owner);
+          this.owners.querySelector("#"+this.graphId+"-"+agent).focus();
+        };
+        this.detail.append(ownerLink);
+      }
       this.detail.showModal();
     }
   }
