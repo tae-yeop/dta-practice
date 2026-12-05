@@ -375,7 +375,7 @@ function initWorkflow() {
     if (profile?.status === "success" && flow.stage === "input") goToStage("models");
   });
   $("next-results").addEventListener("click", () => goToStage("results"));
-  $("roadmap").addEventListener("click", openImplementationMap);
+  $("roadmap").addEventListener("click", () => openModal("파이프라인 흐름도", [document.createElement("dta-pipeline")]));
   $("history-close").addEventListener("click", () => $("history-sidebar").close());
   $("all-runs").addEventListener("click", () => $("toggle-history").click());
   clearRunView(); renderSpecimen(); goToStage("input", false);

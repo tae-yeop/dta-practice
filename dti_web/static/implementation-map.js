@@ -1,97 +1,263 @@
-"use strict";
-
-const implementationGroups = [
-  {
-    state: "available", label: "구현됨", fields: ["현재 동작", "사용 조건"],
-    modules: [
-      ["입력 프로파일러", "웹·CLI·MCP", "입력 프로파일",
-        "SMILES와 단백질 서열을 확인하고 분자 2D·3D 정보와 표적의 참조 구조를 담은 프로파일을 만듭니다.",
-        "공개 DB를 조회하면 PubChem 실험 기록과 표적 사슬·리간드 접촉 기록을 수집합니다. 예측할 때는 저장된 근거를 재사용합니다."],
-      ["모델 라우터", "웹·CLI·MCP", "추천과 제외 사유",
-        "요청 목적, 입력 제약, 준비된 가중치와 시간 예산을 바탕으로 실험값 보고, 기존 구조 검토 또는 모델 실행을 제안합니다.",
-        "추천 경로에서 규칙이 적용됩니다. 사용자가 직접 실행할 모델을 지정할 수도 있습니다."],
-      ["모델 실행기", "예측 도구", "모델별 예측값",
-        "선택한 CNN·MPNN·ConPLex·Boltz-2를 로컬에서 실행하고 모델별 결과와 실패 사유를 수집합니다.",
-        "선택한 모델의 가중치가 필요합니다. 여러 모델을 지정하면 순서대로 실행합니다."],
-      ["실행 기록", "실행 워커", "결과·이벤트 로그",
-        "입력 프로파일, 모델별 결과와 호출 이벤트를 실행별로 저장합니다.",
-        "추천을 적용한 웹 실행에는 모델 선택 근거도 남습니다. 실행 추적에서 호출 주체와 결과를 확인할 수 있습니다."]
-    ]
-  },
-  {
-    state: "partial", label: "일부 구현", fields: ["현재 동작", "다음 작업"],
-    modules: [
-      ["학습 중복·적용 범위", "입력 프로파일러", "중복·최근접 사례",
-        "체크포인트의 학습 목록을 연결하면 동일 화합물·표적·입력 쌍과 최근접 사례를 조회합니다. 부분 목록에서 발견되지 않은 항목은 미확인으로 기록합니다.",
-        "기준 체크포인트 하나의 학습 목록을 확보하고, 독립 실험값으로 유사도별 오차를 측정해 학습 분포 이탈(OOD) 판정 기준을 정합니다."],
-      ["출력 비교", "예측 도구", "모델별 출력 척도",
-        "모델별 원시 점수, 예측 대상과 출력 척도를 따로 기록합니다.",
-        "출력 정리 모듈에서 측정 지표와 단위가 호환되는 값만 묶고, 변환 근거와 제외 사유를 남깁니다."]
-    ]
-  },
-  {
-    state: "planned", label: "계획", fields: ["구현할 기능", "완료 기준"],
-    modules: [
-      ["결합·구간 보정", "오케스트레이터", "예측구간·보고 판단",
-        "같은 지표의 예측을 결합하고 독립 보정 데이터로 예측구간과 보고 보류 기준을 정합니다.",
-        "최종 평가 세트에서 구간 포함률·폭과 보고율에 따른 오차를 재현할 수 있습니다."],
-      ["오케스트레이터", "분석 요청자", "실행·검증 계획",
-        "프로파일러와 라우터를 호출하고, 실행 결과와 남은 예산으로 검증 요청 또는 보고를 결정합니다.",
-        "주어진 입력에서 선택한 도구, 판단 근거와 종료 사유가 하나의 실행 기록으로 이어집니다."],
-      ["검증 계획 에이전트", "오케스트레이터", "검증 결과·보류 사유",
-        "비교 가능한 예측이 충돌하거나 근거가 부족할 때 오케스트레이터의 요청을 받아 추가 검사를 선택합니다.",
-        "검증 도구의 결과를 돌려주고, 예산을 다 쓰거나 근거가 부족하면 보류 사유를 남깁니다."],
-      ["에이전트 효과 평가", "비교 실험 실행기", "품질·비용 비교표",
-        "고정 파이프라인, 오케스트레이터 단독, 검증 에이전트를 추가한 구성을 같은 입력과 예산으로 비교합니다.",
-        "새 화합물·새 표적에 대한 오차, 검증 누락, 불필요한 도구 호출과 계산 비용을 비교할 수 있습니다."]
-    ]
+/* The standalone roadmap embeds this component via scripts/sync_roadmap.py. */
+(() => {
+  "use strict";
+  const orchestrator = "오케스트레이터";
+  const verifier = "검증 계획 에이전트";
+  const research = "연구·평가 실행기";
+  const statuses = {ready: "구현", partial: "일부 구현", planned: "계획"};
+  // The current owner is an executing module; the design owner is accountable for the stage.
+  function stage(name, state, executor, owner, output, description) {
+    return {name, state, executor, owner, output, description};
   }
-];
+  const modules = {
+    profile: stage("입력 프로파일", "ready", "입력 프로파일러", orchestrator, "분자·서열·구조 프로파일",
+      "SMILES와 표적 서열을 식별하고 모델 입력 제약을 검사합니다. 체크포인트별 학습 목록이 있을 때만 중복과 최근접 사례를 조회합니다. 검증된 학습 분포 이탈 기준은 개발 대상입니다."),
+    database: stage("공개 근거 조회", "ready", "입력 프로파일러", orchestrator, "실험값·구조 근거와 출처",
+      "갱신을 요청하면 PubChem 실험 기록과 RCSB·PDBe의 표적 사슬–리간드 접촉 근거를 조사합니다. 결과를 입력 쌍에 저장해 다음 실행에서 재사용합니다."),
+    router: stage("모델·근거 라우팅", "ready", "규칙 기반 라우터", orchestrator, "추천 모델 또는 근거 검토 결정",
+      "목적, 입력 조건, 가중치와 시간 예산을 대조합니다. 근거가 미조회면 조회를 제안하고, 조건을 만족하는 모델이 없으면 제외 사유를 반환합니다. 추천을 적용하거나 모델을 직접 지정할 수 있습니다."),
+    evidence: stage("근거 보고·구조 검토", "ready", "규칙 기반 라우터", orchestrator, "실험 조건별 측정값 또는 실험 구조",
+      "기존 실험값 요청에 맞는 측정 기록이 있거나, 자세 확인 요청에서 같은 리간드와 표적 사슬의 접촉이 확인되면 해당 근거를 반환하고 예측 경로를 종료합니다."),
+    routeEnd: stage("근거 보고·추천 보류", "ready", "규칙 기반 라우터", orchestrator, "측정값·구조 기록 또는 조회·보류 사유",
+      "조건이 맞는 실험값이나 기존 구조를 보고합니다. DB 미조회 시 조회를 제안하고, 근거가 부족하거나 적격 모델이 없으면 사유를 반환합니다. 이 분기에서는 모델을 실행하지 않습니다."),
+    workers: stage("선택 모델 실행", "ready", "예측 도구", orchestrator, "모델별 원시 출력과 오류",
+      "실행 워커가 입력 프로파일을 저장한 뒤 predict_dta를 호출합니다. CNN·MPNN·ConPLex·Boltz-2 중 선택한 모델을 현재는 순서대로 실행합니다. 목표 설계의 모델별 작업 배분도 같은 어댑터 경계를 사용합니다."),
+    collector: stage("실행 결과 수집", "ready", "예측 도구", orchestrator, "모델별 결과·실패 사유",
+      "단일 실행 또는 다중 모델 비교 결과를 모읍니다. 한 모델이 실패해도 성공한 모델의 값과 좌표 파일을 보존합니다."),
+    history: stage("결과·로그 저장", "ready", "실행 워커", orchestrator, "입력 프로파일·결과 JSON·이벤트 로그",
+      "요청부터 종료까지 호출 이벤트를 기록하고 결과를 저장합니다. 웹에서 추천 경로를 적용한 실행은 라우팅 근거도 남깁니다."),
+    harmonize: stage("출력 척도 정리", "partial", "예측 도구", orchestrator, "측정 지표별로 비교 가능한 예측 그룹",
+      "현재는 원시 점수와 출력 척도를 모델별로 기록합니다. 다음 작업은 측정 지표·단위·변환 방향이 호환되는 결과를 묶고 제외 근거를 남기는 것입니다."),
+    reliability: stage("신뢰도·불일치 판정", "planned", null, orchestrator, "보고 진행 또는 추가 검증 요청",
+      "학습 범위와 검증 오차를 기준으로 비교 가능한 예측 사이의 충돌을 판단합니다. 검증 결과가 돌아오면 다시 판정하며, 예산 소진 시 남은 근거로 보고 또는 보류를 결정합니다."),
+    verify: stage("검증 계획 수립", "planned", null, verifier, "선택한 검사·예산·종료 조건",
+      "오케스트레이터에서 충돌 원인 후보와 남은 예산을 받아 실험 조건 재확인 또는 구조 검사를 선택합니다."),
+    checks: stage("추가 검사 수행", "planned", null, verifier, "추가 근거·검사 실패 또는 예산 소진 사유",
+      "선택한 도구를 호출하고 검증 결과를 오케스트레이터에 돌려줍니다. 종료 조건을 충족하면 추가 호출을 멈춥니다."),
+    fusion: stage("예측 결합·구간 보정", "planned", null, orchestrator, "통합값·예측구간 또는 보류 사유",
+      "비교 가능한 값에 오프라인에서 고정한 결합·보정 정책을 적용합니다. 근거가 부족하거나 적용 범위를 벗어나면 보고를 보류합니다."),
+    report: stage("최종 보고·보류", "planned", null, orchestrator, "예측·근거·불확실성 또는 보류 결정",
+      "실험 근거, 모델별 결과와 적용 범위, 검증 이력을 함께 보고합니다. 판단을 보류할 때에는 해결되지 않은 조건을 기록합니다."),
+    split: stage("실험 데이터 분할", "planned", null, research, "학습·검증·보정·평가 세트",
+      "실험 정답과 공개 근거의 누출을 점검합니다. 새 화합물·새 표적·새 골격에 대한 분할을 고정합니다."),
+    domain: stage("적용 범위 검증", "partial", "입력 프로파일러", research, "모델별 적용 범위 기준",
+      "학습 목록의 중복·유사도 조회는 구현되어 있습니다. 독립 검증 세트에서 거리별 오차를 측정하고 라우터가 사용할 기준을 정합니다."),
+    calibrate: stage("결합·보정 정책 학습", "planned", null, research, "버전이 고정된 보고 정책",
+      "학습·검증 데이터로 결합 규칙을 선택하고 별도 보정 세트에서 예측구간을 조정합니다. 추가 검증 정책까지 고정한 뒤 최종 평가합니다."),
+    evaluate: stage("에이전트 효과 평가", "planned", null, research, "정확도·신뢰성·계산 비용 비교",
+      "같은 데이터와 도구, 예산으로 고정 파이프라인, 오케스트레이터 단독, 검증 에이전트를 추가한 구성을 비교합니다.")
+  };
 
-function openImplementationMap() {
-  const map = element("div", undefined, "implementation-map");
-  const choices = [];
-  for (const group of implementationGroups) {
-    const lane = element("section", undefined, "impl-lane " + group.state);
-    const heading = element("h3", group.label);
-    const list = element("div", undefined, "impl-nodes");
-    for (const module of group.modules) {
-      const button = element("button", module[0], "impl-node");
-      button.type = "button";
-      button.dataset.choice = String(choices.length);
-      button.setAttribute("aria-controls", "impl-detail");
-      list.append(button);
-      choices.push({group, module});
+  // Coordinates use a four-column landscape grid or a two-column portrait grid.
+  // Each edge specifies ports and optional bends only where the default route needs them.
+  const cell = (x, y, mobileX, mobileY) => [[x, y], [mobileX, mobileY]];
+  const wire = (from, to, label = "", wide = {}, narrow = {}, kind = "main") =>
+    ({from, to, label, layouts: [wide, narrow], kind});
+  const graphs = {
+    design: {
+      title: "에이전트 설계", caption: "오케스트레이터·검증 계획 에이전트 도입 예정", responsibility: "책임",
+      positions: {
+        profile: cell(0,0,0,0), router: cell(1,0,1,0), evidence: cell(1,1,0,1),
+        workers: cell(2,0,1,1), collector: cell(3,0,1,2), harmonize: cell(3,1,0,2),
+        reliability: cell(2,1,0,3), verify: cell(2,2,1,3), checks: cell(3,2,1,4),
+        fusion: cell(1,2,0,4), report: cell(0,2,0,5)
+      },
+      edges: [
+        wire("profile","router"),
+        wire("router","evidence","기존 근거", {at:[424,137]}, {ports:["s.22","n"],acrossAt:127,at:[171,122]}),
+        wire("router","workers","예측 선택", {at:[512,62]}, {ports:["s.76","n.76"],at:[348,137]}),
+        wire("workers","collector"), wire("collector","harmonize"), wire("harmonize","reliability"),
+        wire("reliability","fusion","검증 불필요·종료",
+          {ports:["w","e"],downAt:512,at:[457,258]}, {at:[90,469]}),
+        wire("reliability","verify","충돌·근거 부족", {ports:["s.32","n.32"],at:[601,251]},
+          {ports:["e.32","w.32"],at:[200,369]}, "verify"),
+        wire("verify","checks","",{},{},"verify"),
+        wire("checks","reliability","검증 결과 반환",
+          {ports:["n.68","s.75"],acrossAt:251,at:[816,245]},
+          {ports:["w","e.8"],downAt:198,at:[214,451]}, "verify"),
+        wire("fusion","report")
+      ]
+    },
+    current: {
+      title: "현재 실행", caption: "분석 요청 → Python 모듈·로컬 실행 워커", responsibility: "실행",
+      positions: {
+        profile: cell(0,0,0,0), database: cell(0,1,1,0), router: cell(1,0,0,1),
+        routeEnd: cell(1,1,1,1), workers: cell(2,0,0,2), collector: cell(3,0,1,2),
+        history: cell(3,1,1,3)
+      },
+      edges: [
+        wire("profile","database","갱신 요청", {ports:["s.29","n.29"],at:[66,127]}, {ports:["e.3","w.3"],at:[200,55]}),
+        wire("database","profile","근거 반환", {ports:["n.78","s.78"],at:[175,148]}, {ports:["w.77","e.77"],at:[200,105]}),
+        wire("profile","router"), wire("router","routeEnd","근거·보류", {at:[422,136]}, {at:[200,176]}),
+        wire("router","workers","추천 적용", {at:[510,62]}, {at:[132,246]}),
+        wire("profile","workers","모델 직접 지정",
+          {ports:["n","n"],acrossAt:18,at:[380,14]},
+          {ports:["n.35","w"],via:(start,end)=>[[start[0],16],[3,16],[3,end[1]]],at:[78,13]}, "manual"),
+        wire("workers","collector"), wire("collector","history")
+      ]
+    },
+    study: {
+      title: "오프라인 평가", caption: "연구·평가 실행기 담당 · 설계 단계", responsibility: "담당",
+      positions: {split:cell(0,0,0,0), domain:cell(1,0,1,0), calibrate:cell(2,0,1,1), evaluate:cell(3,0,0,1)},
+      edges: [wire("split","domain"), wire("domain","calibrate"), wire("calibrate","evaluate")]
     }
-    lane.append(heading, list);
-    map.append(lane);
-  }
-  const detail = element("section", undefined, "impl-detail");
-  detail.id = "impl-detail";
-  detail.setAttribute("aria-live", "polite");
-  map.append(detail);
-  openModal("구현 현황·개발 계획", [map]);
+  };
 
-  // openModal clones its content. Bind to the buttons in the displayed dialog.
-  const panel = $("modal-body").querySelector(".implementation-map");
-  const buttons = [...panel.querySelectorAll(".impl-node")];
-  function select(button) {
-    const {group, module: [name, caller, output, description, condition]} = choices[Number(button.dataset.choice)];
-    for (const item of buttons) item.setAttribute("aria-pressed", String(item === button));
-    const path = element("div", undefined, "impl-path " + group.state);
-    for (const [label, value] of [["호출 주체", caller], [group.label, name], ["산출물", output]]) {
-      const stop = element("div");
-      stop.append(element("small", label), element("strong", value));
-      path.append(stop);
-    }
-    const facts = element("dl");
-    facts.append(element("dt", group.fields[0]), element("dd", description),
-      element("dt", group.fields[1]), element("dd", condition));
-    $("impl-detail").replaceChildren(path, facts);
+  function svg(tag, attrs = {}, text) {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+    if (text !== undefined) el.textContent = text;
+    return el;
   }
-  panel.addEventListener("click", event => {
-    const button = event.target.closest(".impl-node");
-    if (button) select(button);
-  });
-  select(panel.querySelector(".partial .impl-node"));
-}
+  function html(tag, text, className) {
+    const el = document.createElement(tag);
+    if (text !== undefined) el.textContent = text;
+    if (className) el.className = className;
+    return el;
+  }
+  function anchor(box, port) {
+    const side = port[0], fraction = port.length > 1 ? Number(port.slice(1)) : 0.5;
+    if (side === "w" || side === "e") return [box.x + (side === "e" ? box.w : 0), box.y + 64 * fraction];
+    return [box.x + box.w * fraction, box.y + (side === "s" ? 64 : 0)];
+  }
+  function oppositePorts(a, b) {
+    if (a.y === b.y) return a.x < b.x ? ["e","w"] : ["w","e"];
+    return a.y < b.y ? ["s","n"] : ["n","s"];
+  }
+  function wirePoints(start, end, route) {
+    let turns = [];
+    if (route.acrossAt !== undefined) turns = [[start[0],route.acrossAt],[end[0],route.acrossAt]];
+    else if (route.downAt !== undefined) turns = [[route.downAt,start[1]],[route.downAt,end[1]]];
+    else if (route.via) turns = route.via(start,end);
+    return [start,...turns,end].map(point => point.join(",")).join(" ");
+  }
+  let instances = 0;
+  class PipelineDiagram extends HTMLElement {
+    connectedCallback() {
+      this.graphId = "pipeline-" + (++instances);
+      this.mode = "design";
+      this.compact = this.clientWidth < 760;
+      const header = html("div", undefined, "pipe-header");
+      this.switches = html("div", undefined, "pipe-switches");
+      this.switches.setAttribute("role", "group");
+      this.switches.setAttribute("aria-label", "파이프라인 보기");
+      for (const [id, graph] of Object.entries(graphs)) {
+        const button = html("button", graph.title);
+        button.type = "button";
+        button.dataset.mode = id;
+        button.onclick = () => { this.mode = id; this.render(); };
+        this.switches.append(button);
+      }
+      const legend = html("div", undefined, "pipe-legend");
+      legend.append(html("b", "모듈 상태"));
+      for (const [state, name] of Object.entries(statuses)) legend.append(html("span", name, state));
+      header.append(this.switches, legend);
+      this.caption = html("p", undefined, "pipe-caption");
+      this.board = html("div", undefined, "pipe-board");
+      this.detail = html("dialog", undefined, "pipe-detail");
+      const titleId = this.graphId + "-detail";
+      this.detail.setAttribute("aria-labelledby", titleId);
+      this.detail.onclick = event => {
+        if (event.target !== this.detail) return;
+        const r = this.detail.getBoundingClientRect();
+        if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) this.detail.close();
+      };
+      this.replaceChildren(header, this.caption, this.board, this.detail);
+      this.render();
+      this.observer = new ResizeObserver(([entry]) => {
+        if (entry.contentRect.width && (entry.contentRect.width < 760) !== this.compact) {
+          this.compact = entry.contentRect.width < 760;
+          this.render();
+        }
+      });
+      this.observer.observe(this);
+    }
+    disconnectedCallback() { this.observer.disconnect(); }
+    render() {
+      const g = graphs[this.mode], narrow = this.compact, boxes = {};
+      this.dataset.layout = narrow ? "compact" : "wide";
+      const activeNode = this.contains(document.activeElement) && document.activeElement.dataset.node;
+      for (const button of this.switches.children) button.setAttribute("aria-pressed", String(button.dataset.mode === this.mode));
+      this.caption.textContent = g.caption;
+      for (const [id, layouts] of Object.entries(g.positions)) {
+        const [col,row] = layouts[Number(narrow)];
+        boxes[id] = {x:(narrow ? 8 : 18) + col*(narrow ? 224 : 260), y:42+row*(narrow ? 111 : 119), w:narrow ? 160 : 208};
+      }
+      const height = Math.max(...Object.values(boxes).map(box => box.y)) + 83;
+      const diagram = svg("svg", {viewBox:"0 0 " + (narrow ? 400 : 1024) + " " + height,
+        role:"group", "aria-label":g.title + " 흐름도"});
+      const defs = svg("defs");
+      for (const kind of ["main","verify","manual"]) {
+        const marker = svg("marker", {id:this.graphId+"-"+kind, markerWidth:7, markerHeight:7, refX:6, refY:3.5, orient:"auto"});
+        marker.append(svg("path", {d:"M 0 0 L 7 3.5 L 0 7 Z", class:"arrow-" + kind}));
+        defs.append(marker);
+      }
+      diagram.append(defs);
+      if (this.mode === "design") {
+        const first = boxes.verify, last = boxes.checks;
+        diagram.append(svg("rect", {x:first.x-8, y:first.y-10, width:last.x+last.w-first.x+16,
+          height:last.y-first.y+84, rx:11, class:"delegation-zone", "aria-hidden":"true"}));
+      }
+      for (const edge of g.edges) {
+        const route = edge.layouts[Number(narrow)] || {};
+        const a = boxes[edge.from], b = boxes[edge.to];
+        const [exit, enter] = route.ports || oppositePorts(a,b);
+        const points = wirePoints(anchor(a,exit), anchor(b,enter), route);
+        const line = svg("polyline", {points, class:"wire " + edge.kind,
+          "marker-end":"url(#"+this.graphId+"-"+edge.kind+")", "data-from":edge.from, "data-to":edge.to, "aria-hidden":"true"});
+        diagram.append(line);
+        if (route.at) diagram.append(svg("text", {x:route.at[0], y:route.at[1], class:"wire-label " + edge.kind, "aria-hidden":"true"}, edge.label));
+      }
+      for (const [id, box] of Object.entries(boxes)) {
+        const mod = modules[id], owner = this.mode === "current" ? mod.executor : mod.owner;
+        const successors = g.edges.filter(e => e.from === id).map(e => modules[e.to].name);
+        const name = [mod.name, statuses[mod.state], g.responsibility + " " + owner].join(", ");
+        const node = svg("g", {transform:"translate("+box.x+" "+box.y+")", class:"pipe-node " + mod.state + (owner === verifier ? " delegated" : ""),
+          role:"button", tabindex:0, "aria-haspopup":"dialog", "aria-label":name, "data-node":id});
+        node.append(svg("title", {}, name + (successors.length ? ". 다음 단계 " + successors.join(", ") : ". 종료")),
+          svg("rect",{width:box.w, height:64, rx:7, class:"node-box"}),
+          svg("text",{x:12, y:28, class:"node-name"},mod.name),
+          svg("text",{x:12, y:51, class:"node-owner"},g.responsibility + " · " + owner),
+          svg("circle",{cx:box.w-11, cy:10, r:4.3, class:"node-state"}));
+        if (mod.state === "partial") {
+          node.append(svg("path",{d:"M "+(box.w-11)+" 5.7 a 4.3 4.3 0 0 0 0 8.6 Z",fill:"#95671f"}));
+        }
+        const highlight = on => {
+          for (const edge of diagram.querySelectorAll('.wire[data-from="'+id+'"],.wire[data-to="'+id+'"]')) {
+            edge.classList.toggle("highlight",on);
+          }
+        };
+        node.onpointerenter = node.onfocus = () => highlight(true);
+        node.onpointerleave = node.onblur = () => highlight(false);
+        node.onclick = () => this.openDetail(id);
+        node.onkeydown = event => {
+          if (event.key === "Enter" || event.key === " ") { event.preventDefault(); this.openDetail(id); }
+        };
+        diagram.append(node);
+      }
+      this.board.replaceChildren(diagram);
+      if (activeNode) this.board.querySelector('[data-node="'+activeNode+'"]')?.focus();
+    }
+    openDetail(id) {
+      const mod = modules[id], g = graphs[this.mode];
+      const title = html("h3", mod.name);
+      title.id = this.graphId + "-detail";
+      const close = html("button","닫기");
+      close.type = "button";
+      close.autofocus = true;
+      close.onclick = () => this.detail.close();
+      const header = html("div",undefined,"pipe-detail-head");
+      header.append(title,close);
+      const info = html("dl");
+      const pairs = [["구현 상태", statuses[mod.state]], ["현재 실행 모듈", mod.executor || "미구현"],
+        [this.mode === "study" ? "평가 책임" : "설계 책임 에이전트", mod.owner], ["산출물", mod.output]];
+      for (const [label,value] of pairs) info.append(html("dt",label),html("dd",value));
+      const links = g.edges.filter(edge => edge.from === id);
+      if (links.length) info.append(html("dt","다음 단계"),html("dd",links.map(edge =>
+        modules[edge.to].name + (edge.label ? " ("+edge.label+")" : "")).join(" · ")));
+      this.detail.replaceChildren(header,info,html("p",mod.description));
+      this.detail.showModal();
+    }
+  }
+  customElements.define("dta-pipeline", PipelineDiagram);
+})();
