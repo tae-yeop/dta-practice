@@ -36,7 +36,7 @@ def test_web_runs_real_tool_and_downloads_failure_trace(tmp_path, monkeypatch):
         assert run["result"]["prediction"] is None
         assert run["request"] == PAIR
         assert [event["event"] for event in run["events"]] == [
-            "request.received", "skill.loaded", "profile.completed", "tool.started", "tool.failed", "run.failed"]
+            "request.received", "skill.loaded", "profile.completed", "tool.started", "tool.failed", "outputs.harmonized", "run.failed"]
         assert run["events"][1]["details"]["sha256"] == sha256(SKILL_PATH)
         result = client.get(f"/api/runs/{run_id}/download/result")
         assert result.json() == run["result"]

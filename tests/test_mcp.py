@@ -40,7 +40,7 @@ def test_mcp_discovery_and_error_contract(tmp_path):
                 trace = get_run(missing.structuredContent["trace"]["run_id"])
                 assert trace["source"] == "mcp"
                 assert [event["event"] for event in trace["events"]] == [
-                    "request.received", "skill.loaded", "profile.completed", "tool.started", "tool.failed", "run.failed"]
+                    "request.received", "skill.loaded", "profile.completed", "tool.started", "tool.failed", "outputs.harmonized", "run.failed"]
                 unknown = await session.call_tool("predict_dta", {"smiles": "CCO", "protein_sequence": "ACDEFGHIK", "extra": 1})
                 assert unknown.isError
                 assert unknown.structuredContent["error"]["code"] == "INVALID_ARGUMENT"

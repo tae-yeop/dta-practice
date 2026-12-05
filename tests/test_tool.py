@@ -163,7 +163,7 @@ def test_full_adapter_loads_exact_synthetic_weights(tmp_path, model):
         assert record["result"]["prediction"]["raw_value"] == pytest.approx(7.25)
         assert record["result"]["uncertainty"]["interval"] is None
         assert [event["event"] for event in record["events"]] == [
-            "request.received", "skill.loaded", "profile.completed", "tool.started", "tool.completed", "run.completed"]
+            "request.received", "skill.loaded", "profile.completed", "tool.started", "tool.completed", "outputs.harmonized", "run.completed"]
 
         # One installed model must not hide the failure of the other.
         queued = client.post("/api/runs", json={"smiles": DRUG, "protein_sequence": SEQ, "models": list(DEEPPURPOSE_MODELS)}).json()
@@ -177,7 +177,7 @@ def test_full_adapter_loads_exact_synthetic_weights(tmp_path, model):
         assert record["result"]["aggregate"] is None
         assert record["result"]["summary"] == {"succeeded": 1, "failed": 1}
         assert [r["requested_model"] for r in record["result"]["results"]] == list(DEEPPURPOSE_MODELS)
-        assert [e["event"] for e in record["events"]][-2:] == ["tool.partial", "run.partial"]
+        assert [e["event"] for e in record["events"]][-3:] == ["tool.partial", "outputs.harmonized", "run.partial"]
         assert sum(e["event"] == "model.failed" for e in record["events"]) == 1
 
     if model == "MPNN_CNN_BindingDB":

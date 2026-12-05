@@ -10,7 +10,7 @@ from .core import error_result, tool_schema
 from .models import MODEL, MODELS, ToolError, check_model, model_dir, prepare_model
 from .profiler import execute_profile, profile_error
 from .router import execute_route, route_error
-from .runs import execute_run, run_prediction, SOURCES
+from .runs import execute_run, get_run, run_prediction, SOURCES
 
 
 def invoke(arguments):
@@ -67,6 +67,9 @@ def main():
         predict.add_argument("--source", choices=sorted(SOURCES), default="cli")
     worker = commands.add_parser("execute-run", help="Internal worker: execute an already queued run once.")
     worker.add_argument("--id", required=True)
+    summarize = commands.add_parser("harmonize", help="Read an existing run and its assay snapshot without inference.")
+    summarize.add_argument("--id", required=True)
+    summarize.add_argument("--output", type=Path)
     args = parser.parse_args()
     make_error = profile_error if args.command == "profile" else error_result
     if args.command == "route":
@@ -80,6 +83,11 @@ def main():
             result = {"status": "success", "model": prepare_model(args.archive, model=args.model)}
         elif args.command == "execute-run":
             result = execute_run(args.id)
+        elif args.command == "harmonize":
+            saved = get_run(args.id)["result"]
+            if saved is None:
+                raise ToolError("RUN_INCOMPLETE", "The run has no saved result yet.")
+            result = saved["harmonized"]
         else:
             data = sys.stdin.read() if args.input == "-" else Path(args.input).read_text(encoding="utf-8-sig")
             arguments = json.loads(data)

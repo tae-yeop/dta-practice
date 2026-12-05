@@ -14,6 +14,7 @@ import re
 import uuid
 
 from .models import PROJECT
+from .harmonizer import harmonize
 
 SKILL_PATH = PROJECT / "skills" / "predict-dta" / "SKILL.md"
 SOURCES = {"web", "agent", "cli", "python", "mcp"}
@@ -141,6 +142,9 @@ def execute_run(run_id):
                      name="predict_dta", status=result["status"],
                      error_code=result.get("error", {}).get("code"),
                      elapsed_seconds=result.get("execution", {}).get("elapsed_seconds"))
+        result["harmonized"] = harmonize(result, profile)
+        append_event(run_id, "outputs.harmonized", "harmonizer", "실험 기록과 예측의 비교 척도를 정리했습니다.",
+                     rows=len(result["harmonized"]["rows"]))
     except Exception as exc:
         result = error_result("WORKFLOW_FAILED", f"{type(exc).__name__}: {exc}")
         append_event(run_id, "workflow.failed", "workflow", result["error"]["message"])
@@ -173,4 +177,7 @@ def get_run(run_id):
         except (ValueError, UnicodeError):
             pass  # A reader can catch the last line before its writer flushes.
     result = read_json(folder / "result.json") if (folder / "result.json").exists() else None
+    if result is not None and "harmonized" not in result:
+        snapshot = folder / "input-profile.json"
+        result["harmonized"] = harmonize(result, read_json(snapshot) if snapshot.is_file() else None)
     return {**metadata, "request": read_json(folder / "request.json"), "events": events, "result": result}
