@@ -10,6 +10,7 @@
     return {name, state, executor, owner, output, description};
   }
   const modules = {
+    ...DtaMethodMap.modules,
     profile: stage("입력 프로파일", "ready", "입력 프로파일러", orchestrator, "분자·서열·구조 프로파일",
       "SMILES와 표적 서열을 식별하고 모델 입력 제약을 검사합니다. 체크포인트별 학습 목록이 있을 때만 중복과 최근접 사례를 조회합니다. 검증된 학습 분포 이탈 기준은 개발 대상입니다."),
     database: stage("공개 근거 조회", "ready", "입력 프로파일러", orchestrator, "실험값·구조 근거와 출처",
@@ -54,6 +55,7 @@
   const wire = (from, to, label = "", wide = {}, narrow = {}, kind = "main") =>
     ({from, to, label, layouts: [wide, narrow], kind});
   const graphs = {
+    methods: DtaMethodMap.graph,
     design: {
       title: "에이전트 설계", caption: "오케스트레이터·검증 계획 에이전트 도입 예정", responsibility: "책임",
       positions: {
@@ -135,7 +137,9 @@
   class PipelineDiagram extends HTMLElement {
     connectedCallback() {
       this.graphId = "pipeline-" + (++instances);
-      this.mode = "design";
+      this.mode = "methods";
+      this.direction = "vertical";
+      this.methodFocus = null;
       this.compact = this.clientWidth < 760;
       const header = html("div", undefined, "pipe-header");
       this.switches = html("div", undefined, "pipe-switches");
@@ -152,6 +156,24 @@
       legend.append(html("b", "모듈 상태"));
       for (const [state, name] of Object.entries(statuses)) legend.append(html("span", name, state));
       header.append(this.switches, legend);
+      this.methodControls = html("div", undefined, "pipe-method-controls");
+      const pathLabel = html("label","분석 경로");
+      this.pathSelect = html("select");
+      this.pathSelect.add(new Option("A–I 전체","all"));
+      for (const id of DtaMethodMap.routes) this.pathSelect.add(new Option(modules[id].name,id));
+      this.pathSelect.onchange = () => { this.methodFocus = this.pathSelect.value; this.render(); };
+      pathLabel.append(this.pathSelect);
+      const directions = html("div",undefined,"pipe-directions");
+      directions.setAttribute("role","group");
+      directions.setAttribute("aria-label","흐름도 방향");
+      for (const [value,label] of [["vertical","↓ 세로"],["horizontal","→ 가로"]]) {
+        const button = html("button",label);
+        button.type = "button";
+        button.dataset.direction = value;
+        button.onclick = () => { this.direction = value; this.render(); };
+        directions.append(button);
+      }
+      this.methodControls.append(pathLabel,directions);
       this.caption = html("p", undefined, "pipe-caption");
       this.board = html("div", undefined, "pipe-board");
       this.detail = html("dialog", undefined, "pipe-detail");
@@ -162,7 +184,7 @@
         const r = this.detail.getBoundingClientRect();
         if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) this.detail.close();
       };
-      this.replaceChildren(header, this.caption, this.board, this.detail);
+      this.replaceChildren(header, this.methodControls, this.caption, this.board, this.detail);
       this.render();
       this.observer = new ResizeObserver(([entry]) => {
         if (entry.contentRect.width && (entry.contentRect.width < 760) !== this.compact) {
@@ -172,24 +194,44 @@
       });
       this.observer.observe(this);
     }
-    disconnectedCallback() { this.observer.disconnect(); }
+    disconnectedCallback() { this.observer?.disconnect(); }
     render() {
-      const g = graphs[this.mode], narrow = this.compact, boxes = {};
+      const g = graphs[this.mode], narrow = this.compact;
+      const methods = this.mode === "methods";
+      this.methodControls.hidden = !methods;
+      const focus = this.methodFocus || (narrow ? "A" : "all");
+      this.pathSelect.value = focus;
+      for (const button of this.methodControls.querySelectorAll("button")) {
+        button.setAttribute("aria-pressed",String(button.dataset.direction === this.direction));
+      }
+      const layout = methods ? DtaMethodMap.layout(focus,this.direction === "horizontal") : null;
+      const boxes = layout?.boxes || {};
       this.dataset.layout = narrow ? "compact" : "wide";
       const activeNode = this.contains(document.activeElement) && document.activeElement.dataset.node;
       for (const button of this.switches.children) button.setAttribute("aria-pressed", String(button.dataset.mode === this.mode));
       this.caption.textContent = g.caption;
-      for (const [id, layouts] of Object.entries(g.positions)) {
+      for (const [id, layouts] of Object.entries(g.positions || {})) {
         const [col,row] = layouts[Number(narrow)];
         boxes[id] = {x:(narrow ? 8 : 18) + col*(narrow ? 224 : 260), y:42+row*(narrow ? 111 : 119), w:narrow ? 160 : 208};
       }
-      const height = Math.max(...Object.values(boxes).map(box => box.y)) + 83;
-      const diagram = svg("svg", {viewBox:"0 0 " + (narrow ? 400 : 1024) + " " + height,
+      const height = layout?.height || Math.max(...Object.values(boxes).map(box => box.y)) + 83;
+      const width = layout?.width || (narrow ? 400 : 1024);
+      const edges = layout?.edges || g.edges;
+      this.visibleEdges = edges;
+      this.dataset.view = this.mode;
+      this.dataset.direction = this.direction;
+      const diagram = svg("svg", {viewBox:"0 0 " + width + " " + height,
         role:"group", "aria-label":g.title + " 흐름도"});
+      if (methods) {
+        // Keep labels legible when the whole network is wider than the viewport.
+        // The scroll region is local to the diagram, including on narrow screens.
+        diagram.style.minWidth = Math.round(width * .84) + "px";
+        diagram.style.maxWidth = Math.round(width * 1.05) + "px";
+      }
       const defs = svg("defs");
-      for (const kind of ["main","verify","manual"]) {
+      for (const kind of new Set(edges.map(edge => edge.kind))) {
         const marker = svg("marker", {id:this.graphId+"-"+kind, markerWidth:7, markerHeight:7, refX:6, refY:3.5, orient:"auto"});
-        marker.append(svg("path", {d:"M 0 0 L 7 3.5 L 0 7 Z", class:"arrow-" + kind}));
+        marker.append(svg("path", {d:"M 0 0 L 7 3.5 L 0 7 Z", class:"arrow-" + kind, ...(methods ? {"data-route":kind} : {})}));
         defs.append(marker);
       }
       diagram.append(defs);
@@ -198,26 +240,29 @@
         diagram.append(svg("rect", {x:first.x-8, y:first.y-10, width:last.x+last.w-first.x+16,
           height:last.y-first.y+84, rx:11, class:"delegation-zone", "aria-hidden":"true"}));
       }
-      for (const edge of g.edges) {
-        const route = edge.layouts[Number(narrow)] || {};
+      for (const edge of edges) {
+        const route = methods ? edge : edge.layouts[Number(narrow)] || {};
         const a = boxes[edge.from], b = boxes[edge.to];
         const [exit, enter] = route.ports || oppositePorts(a,b);
-        const points = wirePoints(anchor(a,exit), anchor(b,enter), route);
+        const points = edge.points || wirePoints(anchor(a,exit), anchor(b,enter), route);
         const line = svg("polyline", {points, class:"wire " + edge.kind,
+          ...(methods ? {"data-route":edge.kind} : {}),
           "marker-end":"url(#"+this.graphId+"-"+edge.kind+")", "data-from":edge.from, "data-to":edge.to, "aria-hidden":"true"});
         diagram.append(line);
         if (route.at) diagram.append(svg("text", {x:route.at[0], y:route.at[1], class:"wire-label " + edge.kind, "aria-hidden":"true"}, edge.label));
       }
       for (const [id, box] of Object.entries(boxes)) {
         const mod = modules[id], owner = this.mode === "current" ? mod.executor : mod.owner;
-        const successors = g.edges.filter(e => e.from === id).map(e => modules[e.to].name);
+        const successors = edges.filter(e => e.from === id).map(e => modules[e.to].name);
         const name = [mod.name, statuses[mod.state], g.responsibility + " " + owner].join(", ");
+        const family = DtaMethodMap.routes.includes(id) ? id : "common";
         const node = svg("g", {transform:"translate("+box.x+" "+box.y+")", class:"pipe-node " + mod.state + (owner === verifier ? " delegated" : ""),
+          ...(methods ? {"data-route":family} : {}),
           role:"button", tabindex:0, "aria-haspopup":"dialog", "aria-label":name, "data-node":id});
         node.append(svg("title", {}, name + (successors.length ? ". 다음 단계 " + successors.join(", ") : ". 종료")),
           svg("rect",{width:box.w, height:64, rx:7, class:"node-box"}),
           svg("text",{x:12, y:28, class:"node-name"},mod.name),
-          svg("text",{x:12, y:51, class:"node-owner"},g.responsibility + " · " + owner),
+          svg("text",{x:12, y:51, class:"node-owner"},methods ? owner : g.responsibility + " · " + owner),
           svg("circle",{cx:box.w-11, cy:10, r:4.3, class:"node-state"}));
         if (mod.state === "partial") {
           node.append(svg("path",{d:"M "+(box.w-11)+" 5.7 a 4.3 4.3 0 0 0 0 8.6 Z",fill:"#95671f"}));
@@ -236,10 +281,15 @@
         diagram.append(node);
       }
       this.board.replaceChildren(diagram);
+      if (methods && this.direction === "vertical" && this.board.clientWidth) {
+        const entry = boxes.input;
+        const center = (entry.x+entry.w/2)/width * diagram.getBoundingClientRect().width;
+        this.board.scrollLeft = Math.max(0,center-this.board.clientWidth/2);
+      } else this.board.scrollLeft = 0;
       if (activeNode) this.board.querySelector('[data-node="'+activeNode+'"]')?.focus();
     }
     openDetail(id) {
-      const mod = modules[id], g = graphs[this.mode];
+      const mod = modules[id];
       const title = html("h3", mod.name);
       title.id = this.graphId + "-detail";
       const close = html("button","닫기");
@@ -250,9 +300,9 @@
       header.append(title,close);
       const info = html("dl");
       const pairs = [["구현 상태", statuses[mod.state]], ["현재 실행 모듈", mod.executor || "미구현"],
-        [this.mode === "study" ? "평가 책임" : "설계 책임 에이전트", mod.owner], ["산출물", mod.output]];
+        [this.mode === "study" ? "평가 책임" : "설계 책임 에이전트", mod.roleName ? mod.owner + " · " + mod.roleName : mod.owner], ["산출물", mod.output]];
       for (const [label,value] of pairs) info.append(html("dt",label),html("dd",value));
-      const links = g.edges.filter(edge => edge.from === id);
+      const links = this.visibleEdges.filter(edge => edge.from === id);
       if (links.length) info.append(html("dt","다음 단계"),html("dd",links.map(edge =>
         modules[edge.to].name + (edge.label ? " ("+edge.label+")" : "")).join(" · ")));
       this.detail.replaceChildren(header,info,html("p",mod.description));

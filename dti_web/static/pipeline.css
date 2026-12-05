@@ -38,6 +38,36 @@ dta-pipeline[data-layout=compact] .pipe-board svg {max-width:485px;margin-inline
 .pipe-node .node-owner {fill:#40594b;font-size:13px}
 .pipe-node.delegated .node-owner {fill:#80551a}
 .pipe-node:hover .node-box,.pipe-node:focus-visible .node-box {stroke:#195e48;stroke-width:2.8;stroke-dasharray:none;fill:#f2f8f3}
+.pipe-method-controls {display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin:12px 0 0}
+.pipe-method-controls[hidden] {display:none}
+.pipe-method-controls label,.pipe-directions {display:inline-flex;align-items:center;gap:6px}
+.pipe-method-controls label {font-size:13px;font-weight:600}
+.pipe-method-controls select {font:inherit;color:inherit;display:inline-block;width:auto;max-width:100%;margin:0;padding:5px 8px;border:1px solid #b6c6bc;border-radius:5px;background:white}
+.pipe-directions {gap:1px;padding:2px;background:#f0f4f1;border:1px solid #d4ded7;border-radius:6px}
+.pipe-directions button {font:inherit;font-size:13px;color:#41584a;border:0;border-radius:4px;background:transparent;padding:4px 9px;cursor:pointer}
+.pipe-directions button[aria-pressed=true] {background:white;color:#174e39;box-shadow:inset 0 0 0 1px #90ad9b}
+.pipe-directions button:focus-visible,.pipe-method-controls select:focus-visible {outline:2px solid #19634e;outline-offset:2px}
+dta-pipeline[data-view=methods] .pipe-board {overflow:auto;background:white}
+dta-pipeline[data-view=methods] .pipe-board svg {margin-inline:auto}
+.pipe-board [data-route=common] {--path:#586961;--wash:#f4f6f5}
+.pipe-board [data-route=A] {--path:#2e67a1;--wash:#eff6fd}
+.pipe-board [data-route=B] {--path:#357447;--wash:#f0f8ef}
+.pipe-board [data-route=C1] {--path:#7855a1;--wash:#f6f0fc}
+.pipe-board [data-route=C2] {--path:#9a487b;--wash:#fcf0f7}
+.pipe-board [data-route=D] {--path:#237773;--wash:#edf8f6}
+.pipe-board [data-route=E1] {--path:#9e6419;--wash:#fff5e4}
+.pipe-board [data-route=E2] {--path:#ab4936;--wash:#fff1ec}
+.pipe-board [data-route=F] {--path:#277491;--wash:#ecf7fb}
+.pipe-board [data-route=G] {--path:#9d435c;--wash:#fcf1f4}
+.pipe-board [data-route=H] {--path:#6f741e;--wash:#f7f8e9}
+.pipe-board [data-route=I] {--path:#565ca6;--wash:#f1f2fc}
+.pipe-board marker path[data-route] {fill:var(--path)}
+.pipe-board .wire[data-route] {stroke:var(--path);stroke-width:1.7}
+.pipe-board .wire[data-route].highlight {stroke-width:3}
+.pipe-node[data-route] .node-box {fill:var(--wash);stroke:var(--path)}
+.pipe-node[data-route] .node-name {fill:var(--path)}
+.pipe-node[data-route]:focus-visible .node-box,.pipe-node[data-route]:hover .node-box {stroke-width:2.8}
+.pipe-board .wire-label.I,.pipe-board .wire-label.G {stroke:white}
 .pipe-detail {padding:18px 21px;width:min(490px,calc(100% - 28px));max-height:82dvh;overflow:auto;border:1px solid #c8d5cc;border-radius:9px;color:#23382b;background:white;font:inherit}
 .pipe-detail::backdrop {background:rgb(17 36 26 / .38)}
 .pipe-detail-head {justify-content:space-between;gap:10px}
@@ -49,6 +79,8 @@ dta-pipeline[data-layout=compact] .pipe-board svg {max-width:485px;margin-inline
 @media(max-width:550px) {
   .pipe-header {gap:6px}
   .pipe-switches button {padding:6px 8px}
+  .pipe-switches {flex-wrap:wrap}
+  .pipe-method-controls {margin-top:8px;gap:6px}
   dta-pipeline .pipe-caption {margin-top:6px}
   .pipe-detail {padding:14px}
 }
