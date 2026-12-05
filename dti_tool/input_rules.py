@@ -65,8 +65,19 @@ def input_checks(ligand, sequence, model):
                        "status": "pass" if observed <= limit else "fail",
                        "code": None if observed <= limit else code, "description": message})
 
-    maximum("protein_residues", len(sequence), limits["protein_residues"],
-            f"{model} accepts at most {limits['protein_residues']} residues.")
+    if "protein_residues" in limits:
+        maximum("protein_residues", len(sequence), limits["protein_residues"],
+                f"{model} accepts at most {limits['protein_residues']} residues.")
+    if spec["provider"] == "docking":
+        from .docking import load_pocket
+        maximum("heavy_atoms", mol.GetNumHeavyAtoms(), limits["heavy_atoms"], "Docking supports up to 128 heavy atoms.")
+        try:
+            _, pocket = load_pocket(sequence)
+            checks.append({"rule": "prepared_pocket", "observed": pocket["site"], "status": "pass",
+                           "description": "서열에 대응하는 수용체·포켓 확인"})
+        except ToolError as exc:
+            checks.append({"rule": "prepared_pocket", "status": "fail", "observed": None,
+                           "code": exc.code, "description": str(exc)})
     if spec["drug_encoding"] == "CNN":
         maximum("smiles_characters", len(ligand.smiles), limits["smiles_characters"],
                 f"Drug CNN limit: {limits['smiles_characters']} SMILES characters.")

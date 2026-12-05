@@ -34,6 +34,9 @@ def test_identity_normalization_catalog_and_no_implicit_training_claim(monkeypat
     assert second["catalog"]["pair"]["matches"][0]["id"] == "acetazolamide-ca2"
     assert second["enrichment"]["experimental_assays_exact_pair"]["status"] == "not_queried"
     for name, item in second["models"].items():
+        if MODELS[name]["provider"] == "docking":
+            assert any(check["rule"] == "prepared_pocket" for check in item["checks"])
+            continue
         assert item["eligible"] and item["outputs"] == list(MODELS[name]["outputs"])
         assert item["training"]["supervised"]["overlap"]["pair"] == "unknown"
         assert item["applicability"]["ood_status"] == "not_assessed"

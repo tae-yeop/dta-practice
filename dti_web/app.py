@@ -185,11 +185,28 @@ async def download(request):
     files = {"result": ("result.json", "application/json"), "events": ("events.jsonl", "application/x-ndjson"),
              "profile": ("input-profile.json", "application/json"), "route": ("routing.json", "application/json")}
     try:
+        if kind == "harmonized":
+            record = await asyncio.to_thread(get_run, request.path_params["run_id"])
+            if record["result"] is None:
+                raise ValueError()
+            return JSONResponse(record["result"]["harmonized"], headers={"Content-Disposition": 'attachment; filename="harmonized.json"'})
+        if kind in ("gnina-poses", "vina-poses"):
+            from dti_tool.docking import docking_jobs
+            record = await asyncio.to_thread(get_run, request.path_params["run_id"])
+            result = record["result"] or {}
+            model, filename = ("GNINA", "poses.sdf") if kind == "gnina-poses" else ("Vina", "poses.pdbqt")
+            for item in result.get("results", [result]):
+                if item.get("requested_model") == model and item.get("status") == "success":
+                    path = Path(item["artifacts"]["docked_poses"]).resolve()
+                    parts = path.relative_to(docking_jobs()).parts
+                    if len(parts) == 2 and re.fullmatch("[a-f0-9]{32}", parts[0]) and parts[1] == filename and path.is_file():
+                        return FileResponse(path, filename=model + "-" + filename)
+            raise ValueError()
         name, media_type = files[kind]
         path = run_dir(request.path_params["run_id"]) / name
         if not path.is_file():
             raise ValueError()
-    except (KeyError, ValueError):
+    except (OSError, KeyError, ValueError):
         return JSONResponse({"error": "다운로드할 파일이 없습니다."}, status_code=404)
     return FileResponse(path, media_type=media_type, filename=f"{request.path_params['run_id']}-{name}")
 

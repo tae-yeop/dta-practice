@@ -30,6 +30,12 @@ lookup coverage and uncertainty about the experimental construct.
 | `MPNN_CNN_BindingDB` | Raw log-affinity; exact endpoint unverified | CPU default, drug 2D graph |
 | `ConPLex_v1_BindingDB` | Cosine interaction score, not binding probability | CPU default, Morgan + ProtBert |
 | `Boltz2` | Predicted log10(IC50 in µM), separate binder probability and complex structure | CUDA default, local single-sequence mode |
+| `GNINA` | Per-pose CNNaffinity, CNNscore and empirical energy | Registered rigid receptor and box, Linux x86-64 |
+| `Vina` | Per-pose empirical docking energy (kcal/mol) | Registered rigid receptor and box, CPU |
+
+Use purpose `docking` when the user requests pocket-based scoring. Read the selected engine and pocket eligibility. A matched target structure by itself does not define a search box. The reference ligand defines the pocket in the bundled A2A example. Record its identity and the experimental construct when interpreting the result. [Docking setup](../../docs/docking.md)
+
+Read `result.harmonized` for source-tagged observations, original values and comparison exclusions. A scale group shares endpoint and units. Review assay context and qualifiers before comparing a prediction with a measurement. Bounds and approximations are not exact observations. Keep CNNaffinity, pose quality and Vina energy separate from measured endpoints. For saved runs use `python -m dti_tool harmonize --id <run_id>`; this reads the original snapshot without rerunning models or fetching assays.
 
 Use `model` for one model or `models` for a requested comparison, never both.
 Omitting both preserves the original CNN default. Do not silently add Boltz-2

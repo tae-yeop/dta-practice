@@ -57,6 +57,19 @@ MODELS = {
         "limits": {"protein_residues": 800, "heavy_atoms": 128, "ligand_atoms": 128, "recommended_ligand_atoms": 56},
     },
 }
+for _name, _scale, _site in (
+    ("GNINA", "gnina_cnn_affinity", "https://github.com/gnina/gnina"),
+    ("Vina", "vina_kcal_mol", "https://github.com/forlilab/AutoDock-Vina"),
+):
+    MODELS[_name] = {"provider": "docking", "display_name": _name + " · 포켓 도킹",
+                     "task": "structure_docking", "default_device": "cpu",
+                     "timeout_seconds": 1800 if _name == "GNINA" else 900,
+                     "description": "등록된 수용체·포켓에서 자세와 점수를 계산",
+                     "outputs": [{"endpoint": "docking_affinity", "scale": _scale}],
+                     "drug_encoding": "3D_ligand", "target_encoding": "prepared_receptor",
+                     "source_url": _site, "training_dataset": "GNINA upstream ensemble" if _name == "GNINA" else None,
+                     "setup_command": "python -m dti_tool prepare-model --model " + _name,
+                     "limits": {"heavy_atoms": 128}}
 DEEPPURPOSE_MODELS = tuple(name for name, spec in MODELS.items() if spec["provider"] == "deeppurpose")
 
 
@@ -109,6 +122,9 @@ def adapter_module(model):
     provider = model_spec(model)["provider"]
     if provider == "deeppurpose":
         return None
+    if provider == "docking":
+        from .docking import DockingEngine
+        return DockingEngine(model)
     return importlib.import_module(f"dti_tool.{provider}")
 
 

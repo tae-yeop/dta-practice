@@ -3,8 +3,9 @@
 import math
 
 from .models import MODELS
+from .harmonizer import harmonize
 
-PURPOSES = ("measurements", "ranking", "interaction", "pose", "ic50_prediction")
+PURPOSES = ("measurements", "ranking", "interaction", "pose", "ic50_prediction", "docking")
 ENDPOINTS = ("IC50", "Ki", "Kd", "EC50")
 
 
@@ -36,7 +37,7 @@ def _purpose_fit(spec, purpose):
     endpoints = {output.get("endpoint") for output in spec["outputs"]}
     if purpose == "ranking":
         return spec["task"] == "DTA" and spec["provider"] == "deeppurpose"
-    return {"pose": "predicted_complex", "interaction": "interaction_score",
+    return {"pose": "predicted_complex", "interaction": "interaction_score", "docking": "docking_affinity",
             "ic50_prediction": "IC50"}.get(purpose, "measured") in endpoints
 
 
@@ -124,10 +125,12 @@ def route_models(profile, purpose, budget_seconds=None, endpoint=None, readiness
         action = "execute"
         reason = {"ranking": "입력 주의 사항과 시간 상한을 기준으로 순위 탐색용 모델 하나를 선택했습니다. 원시 점수의 실험 지표는 미확인입니다.",
                   "interaction": "약물–표적 상호작용 점수를 요청했습니다.", "pose": "현재 근거에서 동일 리간드 자세를 확인할 수 없어 복합체 예측을 제안합니다.",
-                  "ic50_prediction": "IC50 척도를 명시한 예측 모델을 선택했습니다."}[purpose]
+                  "ic50_prediction": "IC50 척도를 명시한 예측 모델을 선택했습니다.",
+                  "docking": f"등록된 수용체와 포켓에 사용할 {selected[0]} 도킹 엔진을 선택했습니다."}[purpose]
     else:
         action, reason = "no_candidate", "입력·목적·예산·체크포인트 조건을 모두 만족하는 모델이 없습니다."
     return {"tool": "route_models", "status": "success", "pair_id": profile["pair_id"], "purpose": purpose,
+            **({"harmonized": harmonize(None, profile, endpoint)} if purpose == "measurements" else {}),
             "endpoint": endpoint, "budget_seconds": budget_seconds, "action": action, "reason": reason,
             "selected_models": selected, "assessments": assessments, "measurements": measurements,
             "structure_matches": poses, "lookup_status": {key: val["status"] for key, val in evidence.items()},

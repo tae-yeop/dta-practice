@@ -52,6 +52,11 @@ def lookup_evidence(pair_id, sequence_sha256):
 
 
 def training_stages(model):
+    if model == "Vina":
+        return {}
+    if model == "GNINA":
+        from .docking import GNINA_SHA
+        return {"supervised": GNINA_SHA}
     if model == "ConPLex_v1_BindingDB":
         from .conplex import CHECKPOINT_SHA256, PROTBERT_SHA256
         return {"supervised": CHECKPOINT_SHA256, "protein_pretraining": PROTBERT_SHA256}

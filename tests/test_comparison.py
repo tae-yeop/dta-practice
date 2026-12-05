@@ -58,7 +58,9 @@ def test_comparison_is_offline_and_retains_each_failure(tmp_path, monkeypatch):
     assert result["summary"] == {"succeeded": 0, "failed": len(MODELS)}
     assert result["prediction"] is None and result["aggregate"] is None
     assert [r["requested_model"] for r in result["results"]] == list(MODELS)
-    assert all(r["error"]["code"] == "MODEL_NOT_READY" for r in result["results"])
+    for item in result["results"]:
+        expected = "POCKET_NOT_READY" if MODELS[item["requested_model"]]["provider"] == "docking" else "MODEL_NOT_READY"
+        assert item["error"]["code"] == expected
 
 
 def test_cli_comparison_failure_and_status_catalog(tmp_path, monkeypatch):
