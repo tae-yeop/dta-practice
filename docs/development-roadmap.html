@@ -49,27 +49,26 @@
     .date { flex: none; color: var(--muted); font: 12px var(--mono); }
     .sheet { border: 1px solid var(--line); background: var(--paper); border-radius: 14px; }
     .phases {
-      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: relative;
-      border-bottom: 1px solid var(--line); padding: 0 22px; isolation: isolate;
+      display: grid; grid-template-columns: 91px repeat(5, minmax(0, 1fr)); grid-template-rows: auto auto auto;
+      padding: 10px 14px 0; border-bottom: 1px solid var(--line);
     }
-    .phases::before {
-      content: ""; position: absolute; z-index: -1; top: 31px;
-      left: calc(10% + 18px); right: calc(10% + 18px); border-top: 1px solid #cad5ce;
-    }
+    .matrix-key, .phase-link { display: grid; grid-row: span 3; grid-template-rows: subgrid; }
+    .matrix-key { font-size: 12px; font-weight: 700; color: var(--muted); }
+    .matrix-key > span, .phase-link > span { display: flex; align-items: center; padding: 8px 10px; }
+    .matrix-key > :nth-child(2), .phase-link .available { background: var(--wash); color: #285b46; }
     .phase-link {
-      display: grid; justify-items: center; align-content: start; gap: 3px; min-width: 0;
-      padding: 17px 2px 12px; text-decoration: none; color: var(--muted);
-      border-bottom: 3px solid transparent; transition: color .15s, border-color .15s;
+      color: var(--ink); text-decoration: none; font-size: 13px; line-height: 1.45;
+      border-bottom: 3px solid transparent; transition: border-color .15s;
     }
-    .phase-link:hover { color: var(--accent); }
-    .step-no {
-      display: grid; place-items: center; width: 29px; height: 29px; background: white;
-      border: 1px solid #b8c5bd; border-radius: 50%; font: 600 12px var(--mono); margin-bottom: 2px;
-    }
-    .phase-link b { font-size: 15px; line-height: 1.5; }
-    .phase-link small { font-size: 12px; }
-    .phase-link[aria-current="step"] { color: var(--accent); border-bottom-color: var(--accent); }
-    .phase-link[aria-current="step"] .step-no { color: white; background: var(--accent); border-color: var(--accent); }
+    .phase-link:hover .phase-name b { text-decoration: underline; text-underline-offset: 3px; }
+    .phase-name { flex-wrap: wrap; gap: 3px 7px; }
+    .phase-name b { font-size: 15px; }
+    .phase-name small { font-size: 11px; white-space: nowrap; color: var(--muted); }
+    .phase-name small::before { content: "○"; margin-right: 3px; }
+    .phase-name small.partial::before { content: "◐"; color: #845700; }
+    .phase-link .upcoming, .matrix-key > :last-child { border-top: 1px dashed #bbc9c0; }
+    .phase-link[aria-current="step"] { border-color: var(--accent); }
+    .phase-link[aria-current="step"] .phase-name b { color: var(--accent); }
     .phase-detail { padding: 23px 28px 21px; }
     .phase-meta { gap: 10px; margin-bottom: 4px; color: var(--muted); font-size: 12px; }
     .phase-id { font-size: 13px; font-weight: 700; color: var(--accent); }
@@ -143,11 +142,6 @@
       .tools { gap: 4px; }
       .control { padding-inline: 7px; }
       .title-row { flex-wrap: wrap; margin-bottom: 13px; }
-      .phases { padding-inline: 4px; }
-      .phases::before { top: 24px; left: 10%; right: 10%; }
-      .phase-link { padding-block: 10px 8px; }
-      .phase-link b { font-size: 13px; }
-      .phase-link small { font-size: 11px; }
       .phase-detail, .route-sheet { padding: 16px 13px; }
       h2 { font-size: 20px; }
       .phase-grid { grid-template-columns: 1fr; gap: 14px; margin-top: 12px; }
@@ -159,11 +153,24 @@
       .node { display: grid; grid-template-columns: 86px 1fr; align-items: baseline; gap: 4px; padding: 6px 10px; }
       .arrow { line-height: 17px; transform: rotate(90deg); justify-self: center; }
     }
+    @media (max-width: 850px) {
+      .phases { grid-template-columns: minmax(76px,.78fr) 1fr 1.12fr; grid-template-rows: auto; padding: 8px 8px 0; }
+      .matrix-key, .phase-link { grid-row: auto; grid-column: 1/-1; grid-template-rows: auto; grid-template-columns: subgrid; }
+      .matrix-key > span, .phase-link > span { padding: 6px; }
+      .matrix-key > span { align-self: stretch; }
+      .phase-link { border: 0; border-top: 1px solid var(--line); }
+      .phase-name { flex-direction: column; align-items: flex-start !important; justify-content: center; }
+      .phase-name b { font-size: 13px; }
+      .phase-link .upcoming, .matrix-key > :last-child { border: 0; }
+      .phase-link[aria-current="step"] { border-color: var(--line); }
+      .phase-link[aria-current="step"] .phase-name { box-shadow: inset 3px 0 var(--accent); padding-left: 9px; }
+    }
     @media print {
       :root { background: white; font-size: 11pt; }
       .wrap { width: 100%; }
       main { padding: 0; }
-      .bar, .tools, .phases, .route-sheet, .interactive, dialog { display: none !important; }
+      .bar, .tools, .route-sheet, .interactive, dialog { display: none !important; }
+      .phases { break-inside: avoid; }
       .print-only { display: block; }
       .sheet { border: 0; }
       .phase-detail { break-inside: avoid; border-top: 1px solid #999; padding: 12px 0; }
@@ -185,10 +192,12 @@
     </div>
   </header>
   <main class="wrap">
-    <div class="title-row"><h1>DTA 에이전트 개발 로드맵</h1><time class="date" datetime="2026-11-21">2026.11.21</time></div>
+    <div class="title-row"><h1>DTA 에이전트 개발 로드맵</h1><time class="date" datetime="2026-12-05">2026.12.05</time></div>
     <noscript>단계별 작업과 라우팅 예시를 보려면 브라우저에서 JavaScript를 켜세요.</noscript>
     <section class="sheet" aria-label="단계별 개발 계획">
-      <nav class="phases" aria-label="개발 단계"></nav>
+      <nav class="phases" aria-label="단계별 구현 현황과 다음 개발">
+        <div class="matrix-key" aria-hidden="true"><span>개발 단계</span><span>현재 기능</span><span>다음 개발</span></div>
+      </nav>
       <div class="interactive" id="detail" aria-live="polite"></div>
       <div class="print-only" id="print-phases"></div>
     </section>
@@ -254,6 +263,7 @@
   const phases = [
     {
       label: '입력 분석', status: '일부 구현', title: '학습에 쓰인 화합물과 표적 확인',
+      available: '입력 프로파일·실험 근거 조회', next: '학습 목록 확보·적용 범위 검증',
       tasks: [
         ['기준 체크포인트 하나의 학습 목록 확보', '출처, 버전, 체크포인트 해시와 목록의 완전성을 기록한다. 사전학습과 친화도 지도학습 자료를 따로 둔다.'],
         ['학습 중복 판정 검증', '화합물만 새롭거나 표적만 새로운 쌍, 둘 다 새로운 쌍, 양쪽은 알려졌지만 조합이 새로운 쌍을 시험한다. 부분 목록에 없는 항목은 미확인으로 둔다.'],
@@ -266,6 +276,7 @@
     },
     {
       label: '모델 실행', status: '일부 구현', title: '같은 입력의 모델 출력을 비교 가능한 그룹으로 묶기',
+      available: '모델 추천·4종 순차 실행', next: '측정 지표별 출력 정리',
       tasks: [
         ['라우터에 적용 범위 규칙 연결', '프로파일의 관측값, 요청 목적, 체크포인트 준비 상태와 시간 예산으로 실행 모델을 고르고 제외 사유를 남긴다.'],
         ['모델별 성공과 실패 수집', '각 어댑터에서 원본 값, 가중치 버전, 실행 시간, 오류와 구조 파일을 수집한다. 일부 모델이 실패해도 성공한 결과는 보존한다.'],
@@ -278,6 +289,7 @@
     },
     {
       label: '결과 보정', status: '계획', title: '실험 오차로 예측구간과 보고 보류 기준 정하기',
+      available: '모델별 원시 예측값', next: '예측 결합·구간 보정·보고 보류',
       tasks: [
         ['실험 데이터를 용도별로 분리', '학습·검증·보정·최종 평가 세트를 고정한다. 평가용 정답이 입력 프로파일의 공개 실험 기록을 통해 노출되는지도 검사한다.'],
         ['단일 모델과 결합 모델 비교', '동일 지표를 예측하는 모델부터 비교한다. 결합에 쓸 모델이 하나뿐이면 단일 모델 기준선을 평가한다.'],
@@ -290,6 +302,7 @@
     },
     {
       label: '추가 검증', status: '계획', title: '예측이 충돌할 때 실행할 검증 선택',
+      available: '구조·실험 조회와 호출 로그', next: '오케스트레이터·검증 에이전트',
       tasks: [
         ['검증을 시작할 조건 정의', '비교 가능한 예측끼리 충돌하는지, 입력이 학습 범위를 벗어나는지, 근거가 부족한지 구분한다.'],
         ['원인에 맞는 도구 호출', '오케스트레이터가 검증 계획 에이전트에 근거와 남은 예산을 넘긴다. 에이전트는 실험 조건 재확인이나 구조 검사 등 허용된 작업을 선택한다.'],
@@ -302,6 +315,7 @@
     },
     {
       label: '비교 평가', status: '계획', title: '에이전트를 추가했을 때의 이득과 비용 측정',
+      available: '실행 시간·실패 기록', next: '고정 절차와 에이전트 성능 비교',
       tasks: [
         ['비교할 실행 구성 고정', 'A0 고정 파이프라인, A1 오케스트레이터, A2 오케스트레이터와 검증 에이전트를 비교한다. 전문 에이전트를 더 나눈 A3는 확장 실험으로 둔다.'],
         ['새로운 입력에서 일반화 측정', '새 화합물, 새 표적, 둘 다 새로운 쌍, 새 화학 골격을 기준으로 분할한다. 같은 입력·모델·도구·예산을 각 구성에 적용한다.'],
@@ -345,7 +359,6 @@
     if (className) node.className = className;
     return node;
   }
-  const number = (index) => String(index + 1).padStart(2, '0');
   function phaseArticle(phase, index) {
     const article = find('#phase-template').content.firstElementChild.cloneNode(true);
     article.querySelector('.phase-id').textContent = (index + 1) + '단계';
@@ -368,7 +381,12 @@
     const link = element('a', undefined, 'phase-link');
     link.href = '#phase-' + (i + 1);
     link.setAttribute('aria-controls', 'detail');
-    link.append(element('span', number(i), 'step-no'), element('b', phase.label), element('small', phase.status));
+    link.setAttribute('aria-label', (i + 1) + '단계 ' + phase.label + ', ' + phase.status +
+      '. 현재 기능 ' + phase.available + '. 다음 개발 ' + phase.next);
+    const heading = element('span', undefined, 'phase-name');
+    heading.append(element('b', (i + 1) + '. ' + phase.label),
+      element('small', phase.status, phase.status === '일부 구현' ? 'partial' : 'planned'));
+    link.append(heading, element('span', phase.available, 'available'), element('span', phase.next, 'upcoming'));
     find('.phases').append(link);
     find('#print-phases').append(phaseArticle(phase, i));
     return link;
