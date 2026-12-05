@@ -25,13 +25,13 @@
     pairScore: stage("C1 · 쌍별 DTI 점수", "ready", "ConPLex", orchestrator, "약물–표적 한 쌍의 코사인 유사도",
       "ConPLex가 화합물과 단백질 표현의 유사도를 계산합니다. 현재 출력은 보정 전 상호작용 점수입니다."),
     workers: stage("선택 모델 실행", "ready", "예측 도구", orchestrator, "모델별 원시 출력과 오류",
-      "실행 워커가 입력 프로파일을 저장한 뒤 predict_dta를 호출합니다. CNN·MPNN·ConPLex·Boltz-2 중 선택한 모델을 현재는 순서대로 실행합니다. 목표 설계의 모델별 작업 배분도 같은 어댑터 경계를 사용합니다."),
+      "실행 워커가 입력 프로파일을 저장한 뒤 선택된 모델이나 도킹 엔진을 순서대로 실행합니다."),
     collector: stage("실행 결과 수집", "ready", "예측 도구", orchestrator, "모델별 결과·실패 사유",
       "단일 실행 또는 다중 모델 비교 결과를 모읍니다. 한 모델이 실패해도 성공한 모델의 값과 좌표 파일을 보존합니다."),
     history: stage("결과·로그 저장", "ready", "실행 워커", orchestrator, "입력 프로파일·결과 JSON·이벤트 로그",
       "요청부터 종료까지 호출 이벤트를 기록하고 결과를 저장합니다. 웹에서 추천 경로를 적용한 실행은 라우팅 근거도 남깁니다."),
-    harmonize: stage("출력 척도 정리", "partial", "예측 도구", orchestrator, "측정 지표별로 비교 가능한 예측 그룹",
-      "현재는 원시 점수와 출력 척도를 모델별로 기록합니다. 다음 작업은 측정 지표·단위·변환 방향이 호환되는 결과를 묶고 제외 근거를 남기는 것입니다."),
+    harmonize: stage("출력 척도 정리", "ready", "출력 정리 모듈", orchestrator, "측정 지표별 실험·예측값과 제외 사유",
+      "같은 지표의 농도를 nM로 환산하고 실험 관계식과 출처를 보존합니다. 도킹과 상호작용 점수는 모델 고유 척도로 남깁니다."),
     reliability: stage("신뢰도·불일치 판정", "planned", null, orchestrator, "보고 진행 또는 추가 검증 요청",
       "학습 범위와 검증 오차를 기준으로 비교 가능한 예측 사이의 충돌을 판단합니다. 검증 결과가 돌아오면 다시 판정하며, 예산 소진 시 남은 근거로 보고 또는 보류를 결정합니다."),
     verify: stage("검증 계획 수립", "planned", null, verifier, "선택한 검사·예산·종료 조건",
@@ -88,7 +88,7 @@
       positions: {
         profile: cell(0,0,0,0), database: cell(0,1,1,0), router: cell(1,0,0,1),
         routeEnd: cell(1,1,1,1), workers: cell(2,0,0,2), collector: cell(3,0,1,2),
-        history: cell(3,1,1,3)
+        harmonize: cell(3,1,1,3), history: cell(2,1,0,3)
       },
       edges: [
         wire("profile","database","갱신 요청", {ports:["s.29","n.29"],at:[66,127]}, {ports:["e.3","w.3"],at:[200,55]}),
@@ -98,7 +98,7 @@
         wire("profile","workers","모델 직접 지정",
           {ports:["n","n"],acrossAt:18,at:[380,14]},
           {ports:["n.35","w"],via:(start,end)=>[[start[0],16],[3,16],[3,end[1]]],at:[78,13]}, "manual"),
-        wire("workers","collector"), wire("collector","history")
+        wire("workers","collector"), wire("collector","harmonize"), wire("harmonize","history")
       ]
     },
     study: {

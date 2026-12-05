@@ -13,7 +13,8 @@ test("purpose views separate evidence-only exits from one-model predictions", ()
     ranking:["noCandidate","A","B"],
     interaction:["noCandidate","pairScore"],
     pose:["routeEnd","F"],
-    ic50_prediction:["noCandidate","F"]
+    ic50_prediction:["noCandidate","F"],
+    docking:["noCandidate","E1"]
   };
   assert.deepEqual(Object.keys(map.purposes).sort(),Object.keys(expected).sort());
   for (const [purpose, choices] of Object.entries(expected)) {

@@ -259,6 +259,7 @@ async function updateRouting() {
     if (route.status !== "success") throw new Error(route.error.message);
     flow.route = route; flow.routeToken = routeToken; chosenModels = new Set(route.selected_models); renderModelChoices();
     root.replaceChildren(element("p", route.reason));
+    if (route.harmonized?.rows.length) root.append(harmonizedAction(route.harmonized));
     if (route.action === "report_evidence") {
       for (const r of route.measurements.slice(0, 3)) {
         const line = element("p", [r.endpoint, r.relation, r.value, r.unit].filter(v => v != null).join(" ") + " · ");

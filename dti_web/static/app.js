@@ -11,6 +11,14 @@ const sourceNames = {web: "웹", agent: "에이전트", mcp: "MCP", cli: "CLI", 
 const statusNames = {queued: "대기 중", running: "실행 중", success: "완료", partial: "일부 완료", error: "실패"};
 const modelLabels = {CNN_CNN_BindingDB: "CNN · 서열 DTA", MPNN_CNN_BindingDB: "MPNN · 약물 그래프 DTA", ConPLex_v1_BindingDB: "ConPLex · DTI 점수", Boltz2: "Boltz-2 · 3D 구조·affinity"};
 const modelMethods = {
+  Vina: {id:"method-vina", name:"AutoDock Vina", category:"포켓 도킹", drug:"리간드 3D",
+    protein:"준비된 수용체", structure:"등록된 포켓 내 자세 탐색", output:"도킹 에너지 · kcal/mol",
+    explanation:"수용체를 고정하고 포켓 안에서 리간드 자세를 탐색합니다. 첫 자세의 Vina 점수와 후보 좌표를 보관합니다.",
+    limit:"도킹 에너지는 실험 결합 자유에너지나 IC50로 환산할 수 없습니다.", source:"https://vina.scripps.edu/"},
+  GNINA: {id:"method-gnina", name:"GNINA", category:"CNN 재점수화 도킹", drug:"리간드 3D",
+    protein:"준비된 수용체", structure:"포켓 도킹 후 CNN 평가", output:"CNNaffinity · CNNscore · 도킹 에너지",
+    explanation:"도킹 후 CNNscore로 자세를 정렬하고 첫 자세의 CNNaffinity를 친화도 예측 점수로 보관합니다.",
+    limit:"CNNscore는 자세 평가에 쓰입니다. CNNaffinity의 실험 지표와 보정은 별도로 검토해야 합니다.", source:"https://github.com/gnina/gnina"},
   CNN_CNN_BindingDB: {
     id: "method-cnn", name: "CNN_CNN", category: "서열 패턴 학습",
     drug: "SMILES 문자열 → 1D CNN", protein: "아미노산 서열 → 1D CNN", structure: "사용하지 않음",
@@ -96,6 +104,10 @@ function convertDisclosures(root = document) {
   }
 }
 function scoreMeaning(prediction) {
+  if (prediction.scale === "vina_kcal_mol") return {name:"도킹 에너지 · kcal/mol", endpoint:"Vina 도킹 점수",
+    text:"같은 수용체와 설정에서 낮은 점수의 자세가 우선합니다."};
+  if (prediction.scale === "gnina_cnn_affinity") return {name:"CNNaffinity", endpoint:"GNINA 자세별 예측 친화도",
+    text:"CNNscore로 선택한 자세에서 CNN이 예측한 pK 척도의 친화도입니다. 자세별 두 점수와 경험적 에너지는 원본에 보존됩니다."};
   if (prediction.scale === "cosine_similarity") return {
     name: "벡터 간 유사도", endpoint: "약물–단백질 상호작용 점수",
     text: "약물과 단백질의 특징 벡터가 얼마나 비슷한 방향인지 나타냅니다. 코사인 유사도이며, 농도 단위나 결합 확률이 아닙니다.",
@@ -141,6 +153,7 @@ function renderMethods() {
 }
 function time(value) { return new Date(value).toLocaleTimeString("ko-KR", {hour12: false}); }
 function eventVisual(name) {
+  if (name === "outputs.harmonized") return {tone:"completed", icon:"M5 12l4 4L19 6", label:"출력 정리"};
   if (name === "route.selected") return {tone: "completed", icon: "M5 12l4 4L19 6", label: "모델 추천"};
   if (name.endsWith("failed")) return {tone: "failed", icon: "M6 6l12 12M18 6L6 18", label: "실패"};
   if (name.endsWith("partial")) return {tone: "partial", icon: "M12 8v5m0 3h.01M12 3L2 21h20Z", label: "일부 완료"};
@@ -193,7 +206,9 @@ function showCallGraph(run) {
   viewport.tabIndex = 0; viewport.setAttribute("role", "region"); viewport.setAttribute("aria-label", "호출 관계 그래프 · 가로로 이동할 수 있습니다");
   const canvas = element("div", undefined, "call-graph-canvas");
   const evidence = new Map(), edges = [];
-  const columns = Array.from({length: 5}, () => element("div", undefined, "call-column"));
+  const hasHarmonizer = run.events.some(event => event.event === "outputs.harmonized");
+  if (hasHarmonizer) canvas.classList.add("has-harmonizer");
+  const columns = Array.from({length: hasHarmonizer ? 6 : 5}, () => element("div", undefined, "call-column"));
   const waiting = {tone: "waiting", icon: "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0", label: "미호출"};
   function node(id, column, title, role, events, extra = "", status) {
     const last = events.at(-1), visual = status || (last ? eventVisual(last.event) : waiting);
@@ -230,9 +245,14 @@ function showCallGraph(run) {
     const events = matching("model").filter(event => event.details?.model === name);
     node(`model-${index}`, 3, modelMethods[name]?.name || name, "모델 · 순차 실행", events, events.at(-1)?.details?.elapsed_seconds != null ? `${events.at(-1).details.elapsed_seconds.toFixed(2)}초` : "");
     edges.push(["tool", `model-${index}`, events.length ? "모델 호출" : "선택됨 · 미호출", !events.length]);
-    edges.push([`model-${index}`, "result", "출력", !events.some(event => /\.(completed|failed)$/.test(event.event))]);
+    edges.push([`model-${index}`, hasHarmonizer ? "harmonizer" : "result", "출력", !events.some(event => /\.(completed|failed)$/.test(event.event))]);
   }
-  node("result", 4, "예측 결과", "결과", matching("run"), run.result?.summary ? `${run.result.summary.succeeded}개 성공 · ${run.result.summary.failed}개 실패` : "", run.result ? undefined : {...waiting, label: "결과 대기"});
+  if (hasHarmonizer) {
+    node("harmonizer", 4, "출력 정리", "근거 비교", matching("outputs"));
+    edges.push(["workflow","harmonizer","호출",false],["harmonizer","result","근거 저장",false]);
+    if (matching("profile").length) edges.push(["profile","harmonizer","실험 근거",false]);
+  }
+  node("result", columns.length - 1, "예측 결과", "결과", matching("run"), run.result?.summary ? `${run.result.summary.succeeded}개 성공 · ${run.result.summary.failed}개 실패` : "", run.result ? undefined : {...waiting, label: "결과 대기"});
   canvas.append(...columns); viewport.append(canvas);
   const legend = element("div", undefined, "graph-legend");
   legend.append(element("span", "호출", "legend-call"), element("span", "참조·대기", "legend-reference"), element("span", "모델은 순차 실행"));
@@ -276,6 +296,7 @@ async function api(path, options, onResponse) {
 }
 
 const profileRules = {
+  prepared_pocket:"서열에 맞는 포켓",
   protein_residues: "서열 길이", smiles_characters: "SMILES 길이", unsupported_smiles_tokens: "지원하지 않는 문자",
   atoms: "원자 수", directed_bond_slots: "방향성 결합 슬롯", neighbors: "원자당 최대 이웃 수",
   heavy_atoms: "중원자 수", atoms_after_remove_hs: "수소 제거 후 원자 수", recommended_ligand_atoms: "권장 원자 수",
@@ -289,7 +310,7 @@ function profileModelNodes(profile) {
       const issues = [...model.checks, ...model.warnings];
       const detail = issues.map(check => {
         if (check.rule === "chirality_blind_fingerprint") return "분자 지문이 입체화학을 구별하지 않음";
-        const value = Array.isArray(check.observed) ? (check.observed.join(" ") || "없음") : check.observed;
+          const value = Array.isArray(check.observed) ? (check.observed.join(" ") || "없음") : check.observed ?? "미등록";
         return (profileRules[check.rule] || check.rule) + " " + value + (check.maximum != null ? " / 상한 " + check.maximum : "");
       });
       const row = element("li");
@@ -421,7 +442,7 @@ function renderModelResult(result, runId) {
   const prediction = result.prediction || {};
   const isInteractionScore = result.task === "DTI" || prediction.scale === "cosine_similarity" || result.requested_model === "ConPLex_v1_BindingDB";
   const rawValue = prediction.raw_value;
-  box.append(element("p", isInteractionScore ? "약물–단백질 상호작용 점수" : "모델이 예측한 친화도 점수", "score-label"),
+  box.append(element("p", result.task === "structure_docking" ? scoreMeaning(prediction).name : isInteractionScore ? "약물–단백질 상호작용 점수" : "모델이 예측한 친화도 점수", "score-label"),
     element("div", typeof rawValue === "number" && Number.isFinite(rawValue) ? rawValue.toFixed(4) : "값 없음", "score"));
   const facts = element("dl", undefined, "result-facts");
   const seconds = result.execution?.elapsed_seconds;
@@ -470,7 +491,47 @@ function renderModelResult(result, runId) {
     button.addEventListener("click", () => showRunComplex(runId));
     box.append(button);
   }
+  if (result.artifacts?.docked_poses && ["Vina","GNINA"].includes(model)) {
+    const link = element("a", "도킹 자세 다운로드 · " + prediction.poses.length + "개", "method-link");
+    link.href = "/api/runs/" + runId + "/download/" + model.toLowerCase() + "-poses";
+    box.append(link);
+  }
   return box;
+}
+
+function harmonizedAction(report, runId) {
+  const panel = element("div", undefined, "score-explanation");
+  const reasons = {prediction_failed:"모델 실행 실패", unverified_endpoint:"체크포인트 실험 지표 미확인",
+    distinct_model_scale:"모델 고유 척도", invalid_value_or_qualifier:"값 또는 관계식 확인 필요",
+    unsupported_endpoint_or_unit:"지표 또는 단위 확인 필요", assay_requires_review:"실험 대상·조건 검토 필요",
+    no_quantitative_measurement:"정량 측정값 없음", pair_mismatch:"다른 입력 쌍", conversion_out_of_range:"변환 범위 초과"};
+  function appendRow(row) {
+    const raw = row.raw || {};
+    const measured = row.kind === "measurement";
+    const heading = measured ? raw.assay || raw.reference_id || "실험 기록" : row.source || "모델";
+    const kind = measured ? "실험" : row.kind === "failure" ? "실패" : "예측";
+    const original = measured ? [row.relation, raw.value, raw.unit] : [raw.raw_value, raw.scale ? scoreMeaning(raw).name : raw.code];
+    const value = typeof row.normalized_nM === "number" ? [row.relation, Number(row.normalized_nM.toPrecision(6)), "nM"].filter(x=>x!=null).join(" ") : null;
+    const qualifier = {bound:"측정 한계값 · 정확한 오차 산출 보류", approximate:"근삿값"}[row.measurement_type];
+    panel.append(element("strong", kind + " · " + heading), element("p", [row.endpoint, original.filter(x=>x!=null).join(" "),value && "환산 " + value, qualifier, reasons[row.reason]].filter(Boolean).join(" · ")));
+    if (measured && row.source) panel.append(element("small", String(row.source)));
+  }
+  for (const [endpoint, group] of Object.entries(report.scale_groups)) {
+    panel.append(element("h3", endpoint + " · " + group.unit));
+    for (const index of [...group.measurements, ...group.predictions]) appendRow(report.rows[index]);
+  }
+  const separate = report.rows.filter(row => row.normalized_nM == null);
+  if (separate.length) panel.append(element("h3","개별 점수·검토 항목"));
+  separate.forEach(appendRow);
+  const lookup = {not_queried:"미조회",unpublished:"미공개",matched:"기록 있음",no_match:"일치 기록 없음",failed:"조회 실패",unknown:"미기록"};
+  panel.append(element("p","실험 조회 상태 · 공개 " + (lookup[report.assay_lookup.public] || report.assay_lookup.public) +
+    " / 로컬 " + (lookup[report.assay_lookup.local] || report.assay_lookup.local)));
+  if (runId) {
+    const download = element("a","정리된 근거 JSON 저장","method-link");
+    download.href = "/api/runs/" + runId + "/download/harmonized";
+    panel.append(download);
+  }
+  return modalAction(runId ? "실험·예측 근거 비교" : "실험 근거 상세", [panel]);
 }
 function showRun(run) {
   if (flow.run?.run_id === run.run_id && (flow.run.events.length > run.events.length || (flow.run.result && !run.result))) return;
@@ -507,6 +568,7 @@ function showRun(run) {
   } else {
     body.append(renderModelResult(result, run.run_id), element("p", "모델 예측값 · 예측 구간 미보정", "result-warning"));
   }
+  if (result?.harmonized) body.append(harmonizedAction(result.harmonized, run.run_id));
   const inputs = element("details", undefined, "input-receipt");
   inputs.append(element("summary", "이 실행의 입력 확인"));
   const request = run.request || {};

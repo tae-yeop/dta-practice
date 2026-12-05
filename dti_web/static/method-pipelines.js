@@ -28,8 +28,8 @@ const DtaMethodMap = (() => {
     "표적 구조에서 포켓을 준비한 후 화합물 표현과 비교해 후보를 검색하는 경로입니다.",1,3);
   add("D","D · 구조 기반 DTA","structure","candidate",null,"3D 표적을 반영한 DTI·DTA 예측",
     "약물 그래프와 단백질 3D 구조를 입력으로 받아 별도의 결합 자세 생성 없이 쌍을 평가합니다.",2,3);
-  add("E1","E1 · 탐색 도킹","docking","candidate",null,"탐색한 결합 자세와 순위",
-    "준비된 수용체·포켓과 리간드로 결합 자세를 탐색합니다. 생성된 좌표는 자세 검증으로 전달합니다.",3,3);
+  add("E1","E1 · 탐색 도킹","docking","ready","GNINA / AutoDock Vina","자세별 점수와 좌표 파일",
+    "등록된 수용체와 포켓에서 리간드 자세를 탐색합니다. GNINA는 CNNaffinity와 CNNscore, Vina는 도킹 에너지를 반환합니다.",3,3);
   add("E2","E2 · 생성형 도킹","docking","candidate",null,"생성한 결합 자세 후보",
     "단백질 구조와 리간드에서 결합 자세 후보를 생성하고, 자세 검증을 통과한 후보를 점수화합니다.",4,3);
   add("F","F · 복합체 공동 접힘","folding","ready","Boltz-2","예측 복합체 CIF·구조 신뢰도·모델 출력",
@@ -55,7 +55,7 @@ const DtaMethodMap = (() => {
     C1:"한 쌍의 상호작용 점수는 ConPLex로 구합니다. 후보 라이브러리 검색에는 별도 색인이 필요합니다.",
     C2:"표적의 결합 포켓이 정해져 있고 포켓에 맞는 후보를 검색할 때 검토합니다.",
     D:"이용 가능한 표적 3D 구조가 있고 서열 기준선 대비 이득을 평가할 때 검토합니다.",
-    E1:"수용체와 포켓을 확보했고 결합 자세가 필요할 때 도킹 기준선으로 검토합니다.",
+    E1:"표적 서열에 맞는 수용체와 포켓이 준비되어 있고 도킹 자세·점수를 요청할 때 선택합니다.",
     E2:"생성된 자세를 탐색 도킹 기준선과 비교할 연구 과제가 있을 때 검토합니다.",
     F:"구조 조회에서 일치하는 자세를 찾지 못했거나 Boltz-2의 IC50 예측값을 요청했을 때 선택합니다.",
     G:"서로 다른 도구가 만든 자세를 같은 기준으로 비교해야 할 때 검토합니다.",
@@ -99,6 +99,7 @@ const DtaMethodMap = (() => {
   const graph = {title:"분석 경로", caption:"A–I 방법 카탈로그 · 각 방법을 선택하면 사용 조건을 볼 수 있습니다.", responsibility:"설계 책임", edges:dependencies};
 
   const purposes = {
+    docking:{name:"포켓 도킹", model:"E1", family:"E1", caption:"등록한 수용체와 포켓에서 GNINA 또는 Vina로 자세와 점수를 계산합니다."},
     measurements:{name:"기존 실험값", caption:"요청한 지표의 측정 기록을 확인합니다. 기록이 부족하면 조회 또는 원자료 검토로 마칩니다."},
     ranking:{name:"후보 순위", caption:"CNN과 MPNN 중 입력 조건과 예산에 맞는 모델 하나로 후보 순위를 비교합니다."},
     interaction:{name:"상호작용 점수", model:"pairScore", family:"C1", caption:"ConPLex로 약물–표적 한 쌍의 상호작용 점수를 구합니다."},

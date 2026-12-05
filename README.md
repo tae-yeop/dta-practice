@@ -12,6 +12,10 @@
 
 흐름도를 수정한 뒤 `python scripts/sync_roadmap.py`를 실행하면 오프라인 HTML에도 같은 그림이 반영된다.
 
+**실험·예측 근거 비교**는 실행 당시의 실험 기록과 모델 출력을 함께 보여준다. 농도는 지표별로 nM로 환산하고 측정 부등호·출처·원시값을 보존한다. 저장된 실행은 `python -m dti_tool harmonize --id <run_id>`로 다시 열 수 있다.
+
+**수용체·포켓 도킹**은 등록된 수용체에서 GNINA 또는 AutoDock Vina로 리간드 자세와 점수를 계산한다. 웹에서 분석 목적으로 선택하거나 `predict_dta`에 엔진 ID를 지정한다. [도킹 준비와 실행 예시](docs/docking.md)
+
 SMILES와 단백질 서열을 받는 **예측 도구**, 이를 사용하는 **에이전트 스킬**, 결과와 실행 로그를 확인하는 **로컬 웹앱**이다. CNN·MPNN DTA, ConPLex DTI, Boltz-2 구조·affinity 모델을 개별 실행하거나 비교한다. 네 모델 모두 공식 가중치로 실제 추론을 확인했다. [4모델 구현·검증 기록](docs/expanded-models.md).
 
 ```text

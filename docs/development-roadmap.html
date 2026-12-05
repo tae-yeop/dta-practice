@@ -330,6 +330,7 @@ dta-pipeline .pipe-owners p {margin:2px 0 6px;font-size:12px;color:#506055}
       <dt>Boltz-2</dt>
       <dd>IC50 예측값은 µM 단위 농도의 상용로그다. 값이 낮을수록 예측 IC50이 낮다. 결합 가능성 점수와 복합체 좌표(CIF)는 각각 별도 출력이다. 구조 신뢰도는 좌표에 대한 지표다.</dd>
       <dt>실험값과 비교할 때</dt>
+      <dd>GNINA는 자세별 CNNaffinity와 CNNscore, Vina는 도킹 에너지(kcal/mol)를 보존한다. 출력 정리 모듈은 이 값을 모델 고유 척도로 표시한다.</dd>
       <dd>같은 표적·측정 지표·단위·척도를 맞추고 실험 조건과 부등호를 확인한다. IC50은 주어진 실험 조건에서 50% 억제에 필요한 농도이고, Kd는 결합 평형의 해리 상수다.</dd>
     </dl>
   </dialog>
@@ -371,13 +372,13 @@ dta-pipeline .pipe-owners p {margin:2px 0 6px;font-size:12px;color:#506055}
     },
     {
       label: '모델 실행', status: '일부 구현', title: '같은 입력의 모델 출력을 비교 가능한 그룹으로 묶기',
-      available: '모델 추천·4종 순차 실행', next: '측정 지표별 출력 정리',
+      available: '목적별 추천·포켓 도킹·출력 정리', next: '실험 조건 대조 및 적용 범위 검증',
       tasks: [
         ['라우터에 적용 범위 규칙 연결', '프로파일의 관측값, 요청 목적, 체크포인트 준비 상태와 시간 예산으로 실행 모델을 고르고 제외 사유를 남긴다.'],
         ['모델별 성공과 실패 수집', '각 어댑터에서 원본 값, 가중치 버전, 실행 시간, 오류와 구조 파일을 수집한다. 일부 모델이 실패해도 성공한 결과는 보존한다.'],
         ['출력 정리 모듈(Output Harmonizer) 작성', '측정 지표·단위·로그 방향을 확인한 값끼리 묶는다. 실험값의 부등호, 변환 전 값, 비교에서 제외한 이유를 함께 저장한다.']
       ],
-      current: '규칙 기반 라우터와 네 모델의 실행 경로가 있다. 여러 모델을 지정하면 순서대로 실행하고 개별 결과를 보관한다.',
+      current: '서열 모델과 구조 모델을 선택하거나 준비된 포켓에 도킹한다. 출력 정리 모듈이 원시값, 지표별 nM 환산값, 실험 부등호와 제외 사유를 보존한다.',
       needs: '모델별 출력 정의와 1단계 프로파일. 단위 변환·비교 규칙은 적용 범위 검증과 병행해 개발할 수 있다.',
       output: '선택·제외 사유, 모델별 원본 결과, 측정 지표별 비교 그룹.',
       gate: 'CNN 원시 점수, ConPLex 상호작용 점수, Boltz-2의 IC50 예측을 각각 추적하고, 단위가 호환되는 값만 같은 척도로 변환한다.'
@@ -441,6 +442,10 @@ dta-pipeline .pipe-owners p {margin:2px 0 6px;font-size:12px;color:#506055}
     ]},
     { purpose: '상호작용 점수 예측', branches: [
       ['실행 조건 충족', '분자·서열 입력 검사', '상호작용 지표 선택', 'ConPLex 실행 제안', '화합물과 단백질 표현의 코사인 유사도를 반환한다.']
+    ]},
+    { purpose: '수용체·포켓 도킹', branches: [
+      ['수용체·포켓 등록됨', '전체 표적 서열 대조', '준비된 엔진 선택', '포켓 도킹', '자세 파일과 GNINA 또는 Vina의 점수를 보존한다.'],
+      ['포켓 없음', '수용체 등록 확인', '적격 후보 없음', '준비 사유 보고', '표적 서열에 대응하는 수용체와 검색 상자가 필요하다.']
     ]},
     { purpose: 'IC50 예측', branches: [
       ['실행 조건 충족', '분자·서열 입력 검사', 'IC50 출력 모델 선택', 'Boltz-2 실행 제안', '예측 농도의 로그값을 모델 출력으로 보관한다. 기존 실험값 조회는 별도 목적이다.']
@@ -579,8 +584,8 @@ const DtaMethodMap = (() => {
     "표적 구조에서 포켓을 준비한 후 화합물 표현과 비교해 후보를 검색하는 경로입니다.",1,3);
   add("D","D · 구조 기반 DTA","structure","candidate",null,"3D 표적을 반영한 DTI·DTA 예측",
     "약물 그래프와 단백질 3D 구조를 입력으로 받아 별도의 결합 자세 생성 없이 쌍을 평가합니다.",2,3);
-  add("E1","E1 · 탐색 도킹","docking","candidate",null,"탐색한 결합 자세와 순위",
-    "준비된 수용체·포켓과 리간드로 결합 자세를 탐색합니다. 생성된 좌표는 자세 검증으로 전달합니다.",3,3);
+  add("E1","E1 · 탐색 도킹","docking","ready","GNINA / AutoDock Vina","자세별 점수와 좌표 파일",
+    "등록된 수용체와 포켓에서 리간드 자세를 탐색합니다. GNINA는 CNNaffinity와 CNNscore, Vina는 도킹 에너지를 반환합니다.",3,3);
   add("E2","E2 · 생성형 도킹","docking","candidate",null,"생성한 결합 자세 후보",
     "단백질 구조와 리간드에서 결합 자세 후보를 생성하고, 자세 검증을 통과한 후보를 점수화합니다.",4,3);
   add("F","F · 복합체 공동 접힘","folding","ready","Boltz-2","예측 복합체 CIF·구조 신뢰도·모델 출력",
@@ -606,7 +611,7 @@ const DtaMethodMap = (() => {
     C1:"한 쌍의 상호작용 점수는 ConPLex로 구합니다. 후보 라이브러리 검색에는 별도 색인이 필요합니다.",
     C2:"표적의 결합 포켓이 정해져 있고 포켓에 맞는 후보를 검색할 때 검토합니다.",
     D:"이용 가능한 표적 3D 구조가 있고 서열 기준선 대비 이득을 평가할 때 검토합니다.",
-    E1:"수용체와 포켓을 확보했고 결합 자세가 필요할 때 도킹 기준선으로 검토합니다.",
+    E1:"표적 서열에 맞는 수용체와 포켓이 준비되어 있고 도킹 자세·점수를 요청할 때 선택합니다.",
     E2:"생성된 자세를 탐색 도킹 기준선과 비교할 연구 과제가 있을 때 검토합니다.",
     F:"구조 조회에서 일치하는 자세를 찾지 못했거나 Boltz-2의 IC50 예측값을 요청했을 때 선택합니다.",
     G:"서로 다른 도구가 만든 자세를 같은 기준으로 비교해야 할 때 검토합니다.",
@@ -650,6 +655,7 @@ const DtaMethodMap = (() => {
   const graph = {title:"분석 경로", caption:"A–I 방법 카탈로그 · 각 방법을 선택하면 사용 조건을 볼 수 있습니다.", responsibility:"설계 책임", edges:dependencies};
 
   const purposes = {
+    docking:{name:"포켓 도킹", model:"E1", family:"E1", caption:"등록한 수용체와 포켓에서 GNINA 또는 Vina로 자세와 점수를 계산합니다."},
     measurements:{name:"기존 실험값", caption:"요청한 지표의 측정 기록을 확인합니다. 기록이 부족하면 조회 또는 원자료 검토로 마칩니다."},
     ranking:{name:"후보 순위", caption:"CNN과 MPNN 중 입력 조건과 예산에 맞는 모델 하나로 후보 순위를 비교합니다."},
     interaction:{name:"상호작용 점수", model:"pairScore", family:"C1", caption:"ConPLex로 약물–표적 한 쌍의 상호작용 점수를 구합니다."},
@@ -807,13 +813,13 @@ const DtaMethodMap = (() => {
     pairScore: stage("C1 · 쌍별 DTI 점수", "ready", "ConPLex", orchestrator, "약물–표적 한 쌍의 코사인 유사도",
       "ConPLex가 화합물과 단백질 표현의 유사도를 계산합니다. 현재 출력은 보정 전 상호작용 점수입니다."),
     workers: stage("선택 모델 실행", "ready", "예측 도구", orchestrator, "모델별 원시 출력과 오류",
-      "실행 워커가 입력 프로파일을 저장한 뒤 predict_dta를 호출합니다. CNN·MPNN·ConPLex·Boltz-2 중 선택한 모델을 현재는 순서대로 실행합니다. 목표 설계의 모델별 작업 배분도 같은 어댑터 경계를 사용합니다."),
+      "실행 워커가 입력 프로파일을 저장한 뒤 선택된 모델이나 도킹 엔진을 순서대로 실행합니다."),
     collector: stage("실행 결과 수집", "ready", "예측 도구", orchestrator, "모델별 결과·실패 사유",
       "단일 실행 또는 다중 모델 비교 결과를 모읍니다. 한 모델이 실패해도 성공한 모델의 값과 좌표 파일을 보존합니다."),
     history: stage("결과·로그 저장", "ready", "실행 워커", orchestrator, "입력 프로파일·결과 JSON·이벤트 로그",
       "요청부터 종료까지 호출 이벤트를 기록하고 결과를 저장합니다. 웹에서 추천 경로를 적용한 실행은 라우팅 근거도 남깁니다."),
-    harmonize: stage("출력 척도 정리", "partial", "예측 도구", orchestrator, "측정 지표별로 비교 가능한 예측 그룹",
-      "현재는 원시 점수와 출력 척도를 모델별로 기록합니다. 다음 작업은 측정 지표·단위·변환 방향이 호환되는 결과를 묶고 제외 근거를 남기는 것입니다."),
+    harmonize: stage("출력 척도 정리", "ready", "출력 정리 모듈", orchestrator, "측정 지표별 실험·예측값과 제외 사유",
+      "같은 지표의 농도를 nM로 환산하고 실험 관계식과 출처를 보존합니다. 도킹과 상호작용 점수는 모델 고유 척도로 남깁니다."),
     reliability: stage("신뢰도·불일치 판정", "planned", null, orchestrator, "보고 진행 또는 추가 검증 요청",
       "학습 범위와 검증 오차를 기준으로 비교 가능한 예측 사이의 충돌을 판단합니다. 검증 결과가 돌아오면 다시 판정하며, 예산 소진 시 남은 근거로 보고 또는 보류를 결정합니다."),
     verify: stage("검증 계획 수립", "planned", null, verifier, "선택한 검사·예산·종료 조건",
@@ -870,7 +876,7 @@ const DtaMethodMap = (() => {
       positions: {
         profile: cell(0,0,0,0), database: cell(0,1,1,0), router: cell(1,0,0,1),
         routeEnd: cell(1,1,1,1), workers: cell(2,0,0,2), collector: cell(3,0,1,2),
-        history: cell(3,1,1,3)
+        harmonize: cell(3,1,1,3), history: cell(2,1,0,3)
       },
       edges: [
         wire("profile","database","갱신 요청", {ports:["s.29","n.29"],at:[66,127]}, {ports:["e.3","w.3"],at:[200,55]}),
@@ -880,7 +886,7 @@ const DtaMethodMap = (() => {
         wire("profile","workers","모델 직접 지정",
           {ports:["n","n"],acrossAt:18,at:[380,14]},
           {ports:["n.35","w"],via:(start,end)=>[[start[0],16],[3,16],[3,end[1]]],at:[78,13]}, "manual"),
-        wire("workers","collector"), wire("collector","history")
+        wire("workers","collector"), wire("collector","harmonize"), wire("harmonize","history")
       ]
     },
     study: {
