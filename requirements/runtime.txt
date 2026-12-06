@@ -16,4 +16,5 @@ wget==3.2
 prettytable==3.18.0
 tensorboard==2.21.0
 requests==2.34.2
+jsonschema==4.26.0
 tqdm==4.70.1

@@ -12,6 +12,8 @@
 
 흐름도를 수정한 뒤 `python scripts/sync_roadmap.py`를 실행하면 오프라인 HTML에도 같은 그림이 반영된다.
 
+**TOOL 최종 판정**은 한 샘플의 실험 Kd가 1 µM 이하인지 묻는다. `python -m dti_tool final run`은 선택한 근거 정책으로 파이프라인을 실행하고 최종 에이전트에 전달할 메시지를 만든다. `final decide`는 로컬 판정 모델을 호출하고, `final submit`은 별도 세션의 응답을 검증·저장한다. [실행 방법과 입출력 예시](docs/final-agent-io.md)
+
 **실험·예측 근거 비교**는 실행 당시의 실험 기록과 모델 출력을 함께 보여준다. 농도는 지표별로 nM로 환산하고 측정 부등호·출처·원시값을 보존한다. 저장된 실행은 `python -m dti_tool harmonize --id <run_id>`로 다시 열 수 있다.
 
 **수용체·포켓 도킹**은 등록된 수용체에서 GNINA 또는 AutoDock Vina로 리간드 자세와 점수를 계산한다. 웹에서 분석 목적으로 선택하거나 `predict_dta`에 엔진 ID를 지정한다. [도킹 준비와 실행 예시](docs/docking.md)

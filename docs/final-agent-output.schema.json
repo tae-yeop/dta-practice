@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TOOL sample decision",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sample_id", "mode", "evidence_policy", "tentative_prediction", "binding_score", "confidence_score", "final_prediction", "supporting_evidence_ids", "contradicting_evidence_ids", "missing_information", "abstain_reason"],
+  "properties": {
+    "sample_id": {"type": "string", "minLength": 1},
+    "mode": {"const": "TOOL"},
+    "evidence_policy": {"enum": ["blind", "with_assays"]},
+    "tentative_prediction": {"enum": ["BINDING", "NON_BINDING", null]},
+    "binding_score": {"$ref": "#/$defs/score"},
+    "confidence_score": {"$ref": "#/$defs/score"},
+    "final_prediction": {"enum": ["BINDING", "NON_BINDING", "ABSTAIN"]},
+    "supporting_evidence_ids": {"$ref": "#/$defs/ids"},
+    "contradicting_evidence_ids": {"$ref": "#/$defs/ids"},
+    "missing_information": {"type": "array", "items": {"type": "string", "pattern": "\\S"}},
+    "abstain_reason": {"type": ["string", "null"], "pattern": "\\S"}
+  },
+  "if": {"properties": {"final_prediction": {"const": "ABSTAIN"}}},
+  "then": {"properties": {"abstain_reason": {"type": "string"}}},
+  "else": {"properties": {"abstain_reason": {"type": "null"}}},
+  "$defs": {
+    "score": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+    "ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[em][0-9]+$"}}
+  }
+}

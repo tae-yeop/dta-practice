@@ -37,6 +37,12 @@ Use purpose `docking` when the user requests pocket-based scoring. Read the sele
 
 Read `result.harmonized` for source-tagged observations, original values and comparison exclusions. A scale group shares endpoint and units. Review assay context and qualifiers before comparing a prediction with a measurement. Bounds and approximations are not exact observations. Keep CNNaffinity, pose quality and Vina energy separate from measured endpoints. For saved runs use `python -m dti_tool harmonize --id <run_id>`; this reads the original snapshot without rerunning models or fetching assays.
 
+For a TOOL experiment on Kd ≤ 1 µM, start with `python -m dti_tool final run`
+and the experiment's evidence policy. Start blind profiling and routing inside
+that command. Give the final judge only the two prepared messages in a fresh
+session with tools disabled. Preserve the sample ID and input digest for
+submission. [Final decision protocol](../../docs/final-agent-io.md)
+
 Use `model` for one model or `models` for a requested comparison, never both.
 Omitting both preserves the original CNN default. Do not silently add Boltz-2
 to a cheap comparison: it predicts a complex and can take substantially longer.
