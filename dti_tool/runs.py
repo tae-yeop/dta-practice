@@ -6,6 +6,7 @@ read the skill document, not that an LLM reasoned about it.
 """
 
 from datetime import datetime, timezone
+from contextlib import nullcontext
 import hashlib
 import json
 import os
@@ -52,9 +53,11 @@ def append_event(run_id, event, component, message, **details):
         handle.flush()
 
 
-def create_run(arguments, source="cli", use_skill=False, plan=None):
+def create_run(arguments, source="cli", use_skill=False, plan=None, *, final_task=None):
     if source not in SOURCES:
         raise ValueError("Unknown request source.")
+    if final_task and plan is not None:
+        raise ValueError("A final task must route from its own evidence policy.")
     run_id = uuid.uuid4().hex
     folder = run_dir(run_id)
     folder.mkdir(parents=True)
@@ -67,6 +70,8 @@ def create_run(arguments, source="cli", use_skill=False, plan=None):
                      selected_models=plan["selected_models"], budget_seconds=plan["budget_seconds"])
     metadata = {"run_id": run_id, "source": source, "status": "queued",
                 "created_at": now(), "finished_at": None, "use_skill": use_skill}
+    if final_task is not None:
+        metadata["final_task"] = final_task
     write_json(folder / "run.json", metadata)
     return metadata
 
@@ -92,6 +97,14 @@ def fail_run(run_id, code, message):
 
 
 def execute_run(run_id):
+    from .docking import blind_pockets
+    task = read_json(run_dir(run_id) / "run.json").get("final_task", {})
+    blind = task.get("evidence_policy") == "blind"
+    with blind_pockets(task.get("approved_pockets", [])) if blind else nullcontext():
+        return _execute_run(run_id, task, blind)
+
+
+def _execute_run(run_id, task, blind):
     from .core import execute_tool, error_result
     from .profiler import profile_input
     folder = run_dir(run_id)
@@ -116,15 +129,21 @@ def execute_run(run_id):
         arguments = read_json(folder / "request.json")
         profile = None
         if isinstance(arguments, dict) and {"smiles", "protein_sequence"} <= arguments.keys():
-            profile = profile_input(arguments["smiles"], arguments["protein_sequence"])
+            options = {"blind": True} if blind else {}
+            profile = profile_input(arguments["smiles"], arguments["protein_sequence"], **options)
             write_json(folder / "input-profile.json", profile)
             valid = profile["status"] == "success"
             append_event(run_id, "profile.completed" if valid else "profile.failed", "profiler",
                          "입력 프로파일을 저장했습니다." if valid else "입력 검사에서 오류를 발견했습니다.",
                          name="profile_input", pair_id=profile.get("pair_id"), artifact="input-profile.json",
                          error_code=profile.get("error", {}).get("code"))
-        append_event(run_id, "tool.started", "tool", "predict_dta 도구를 호출했습니다.", name="predict_dta",
-                     selection={key: arguments[key] for key in ("model", "models") if isinstance(arguments, dict) and key in arguments})
+        plan = None
+        if task.get("purpose") and profile and profile["status"] == "success":
+            from .router import route_models
+            plan = route_models(profile, task["purpose"], task.get("budget_seconds"))
+            write_json(folder / "routing.json", plan)
+            append_event(run_id, "route.selected", "router", plan["reason"], selected_models=plan["selected_models"])
+            arguments = {**arguments, "models": plan["selected_models"]}
         def model_event(phase, name, result):
             details = {"model": name, "status": "running" if result is None else result["status"]}
             if result is not None:
@@ -132,16 +151,24 @@ def execute_run(run_id):
                                error_message=result.get("error", {}).get("message"),
                                elapsed_seconds=result["execution"]["elapsed_seconds"])
             append_event(run_id, f"model.{phase}", "model", f"{name}: {phase}", **details)
-        result = execute_tool(arguments, on_model_event=model_event)
+        if plan and not plan["selected_models"]:
+            result = {"tool": "predict_dta", "status": "success", "results": [], "requested_models": []}
+            append_event(run_id, "tool.skipped", "workflow", plan["reason"])
+        elif task and (not profile or profile["status"] != "success"):
+            result = error_result("INVALID_ARGUMENT", "Invalid final task sample.")
+        else:
+            append_event(run_id, "tool.started", "tool", "predict_dta 도구를 호출했습니다.", name="predict_dta",
+                         selection={key: arguments[key] for key in ("model", "models") if isinstance(arguments, dict) and key in arguments})
+            result = execute_tool(arguments, on_model_event=model_event)
+            append_event(run_id, {"success": "tool.completed", "partial": "tool.partial", "error": "tool.failed"}[result["status"]], "tool",
+                         "일부 모델의 예측을 완료했습니다." if result["status"] == "partial" else
+                         "예측을 완료했습니다." if result["status"] == "success" else result["error"]["message"],
+                         name="predict_dta", status=result["status"],
+                         error_code=result.get("error", {}).get("code"),
+                         elapsed_seconds=result.get("execution", {}).get("elapsed_seconds"))
         if profile is not None:
             result["input_profile"] = {"artifact": "input-profile.json", "schema_version": profile["schema_version"],
                                        "pair_id": profile.get("pair_id"), "status": profile["status"]}
-        append_event(run_id, {"success": "tool.completed", "partial": "tool.partial", "error": "tool.failed"}[result["status"]], "tool",
-                     "일부 모델의 예측을 완료했습니다." if result["status"] == "partial" else
-                     "예측을 완료했습니다." if result["status"] == "success" else result["error"]["message"],
-                     name="predict_dta", status=result["status"],
-                     error_code=result.get("error", {}).get("code"),
-                     elapsed_seconds=result.get("execution", {}).get("elapsed_seconds"))
         result["harmonized"] = harmonize(result, profile)
         append_event(run_id, "outputs.harmonized", "harmonizer", "실험 기록과 예측의 비교 척도를 정리했습니다.",
                      rows=len(result["harmonized"]["rows"]))
@@ -180,4 +207,6 @@ def get_run(run_id):
     if result is not None and "harmonized" not in result:
         snapshot = folder / "input-profile.json"
         result["harmonized"] = harmonize(result, read_json(snapshot) if snapshot.is_file() else None)
-    return {**metadata, "request": read_json(folder / "request.json"), "events": events, "result": result}
+    decision_path = folder / "final-decision.json"
+    return {**metadata, "request": read_json(folder / "request.json"), "events": events, "result": result,
+            **({"final_decision": read_json(decision_path)} if decision_path.is_file() else {})}

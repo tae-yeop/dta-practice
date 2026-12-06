@@ -118,7 +118,8 @@ def route_models(profile, purpose, budget_seconds=None, endpoint=None, readiness
             action, reason = "insufficient_evidence", "현재 조회 범위에 요청한 실험 근거가 없습니다. 공개 DB 조회 상태를 확인하세요."
     elif purpose == "pose" and poses:
         action, reason = "review_structure", "동일 리간드와 표적 사슬의 접촉이 보고되었습니다. 실험 구성체와 좌표를 먼저 확인하세요."
-    elif purpose == "pose" and evidence.get("structures", {}).get("status", "not_queried") == "not_queried":
+    elif (purpose == "pose" and profile.get("evidence_policy") != "blind"
+          and evidence.get("structures", {}).get("status", "not_queried") == "not_queried"):
         action, reason = "lookup_evidence", "구조 예측 전에 이 리간드와 표적 사슬의 실험 구조를 조회하세요."
     elif choices:
         selected = [min(choices, key=lambda n: (len(assessments[n]["warnings"]), MODELS[n]["timeout_seconds"]))]

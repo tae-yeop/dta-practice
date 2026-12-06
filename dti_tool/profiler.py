@@ -86,7 +86,7 @@ def catalog_matches(compound, sequence):
         return {"status": "failed", "source": "examples/catalog.json", "reason": str(exc)}
 
 
-def _model_profile(model, ligand, sequence, stereo):
+def _model_profile(model, ligand, sequence, stereo, blind):
     spec = MODELS[model]
     checks = input_checks(ligand, sequence, model)
     warnings = []
@@ -103,17 +103,19 @@ def _model_profile(model, ligand, sequence, stereo):
     return {"task": spec["task"], "outputs": [dict(output) for output in spec["outputs"]],
             "eligible": not failed, "status": "fail" if failed else ("warn" if warnings else "pass"),
             "checks": checks, "warnings": warnings, "training_dataset": spec["training_dataset"],
-            "training": audit_training(model, ligand, sequence),
+            "training": {} if blind else audit_training(model, ligand, sequence),
             "applicability": {"ood_status": "not_assessed", "reason": "validated_model_specific_criteria_unavailable"}}
 
 
-def profile_input(smiles, protein_sequence, refresh_evidence=False):
+def profile_input(smiles, protein_sequence, refresh_evidence=False, *, blind=False):
     """Profile both components independently, then evaluate every registered model."""
     if not isinstance(refresh_evidence, bool):
         return profile_error("INVALID_ARGUMENT", "refresh_evidence must be a boolean.")
     try:
-        result = _profile_pair(smiles, protein_sequence)
-        if result.get("pair_id"):
+        if blind and refresh_evidence:
+            return profile_error("INVALID_ARGUMENT", "A blind run cannot refresh public evidence.")
+        result = _profile_pair(smiles, protein_sequence, blind)
+        if result.get("pair_id") and not blind:
             result["public_evidence"] = public_evidence(result, refresh_evidence)
         return result
     except ImportError as exc:
@@ -122,7 +124,7 @@ def profile_input(smiles, protein_sequence, refresh_evidence=False):
         return profile_error("PROFILE_FAILED", str(exc))
 
 
-def _profile_pair(smiles, protein_sequence):
+def _profile_pair(smiles, protein_sequence, blind=False):
     from rdkit import rdBase
 
     errors = []
@@ -142,14 +144,16 @@ def _profile_pair(smiles, protein_sequence):
               "original": {"smiles": smiles, "protein_sequence": protein_sequence}, "compound": compound, "protein": protein,
               "provenance": {"rdkit_version": rdBase.rdkitVersion, "normalization": ["trim_smiles", "remove_sequence_whitespace", "uppercase_sequence"],
                              "identity": "canonical isomeric SMILES including enhanced stereo, atom maps removed, full normalized sequence"},
-              "pair_id": None, "catalog": catalog_matches(compound, sequence), "models": {}}
+              "pair_id": None, "catalog": {} if blind else catalog_matches(compound, sequence), "models": {}}
     if compound and protein:
         result["pair_id"] = _digest(json.dumps([compound["identity_smiles"], sequence], separators=(",", ":")))
-    if protein:
+    if protein and not blind:
         protein["reference_structures"] = protein_structures(protein, result["catalog"])
-    result["enrichment"] = lookup_evidence(result["pair_id"], protein and protein["sequence_sha256"])
+    result["enrichment"] = {} if blind else lookup_evidence(result["pair_id"], protein and protein["sequence_sha256"])
+    if blind:
+        result["evidence_policy"] = "blind"
     if errors:
         result.update(status="error", error=errors[0])
         return result
-    result["models"] = {model: _model_profile(model, ligand, sequence, compound["stereochemistry"]) for model in MODELS}
+    result["models"] = {model: _model_profile(model, ligand, sequence, compound["stereochemistry"], blind) for model in MODELS}
     return result

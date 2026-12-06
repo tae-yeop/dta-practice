@@ -1,6 +1,8 @@
 """Offline, rigid-receptor docking with an explicitly selected engine and pocket."""
 
 from functools import lru_cache
+from contextlib import contextmanager
+from contextvars import ContextVar
 import hashlib
 import json
 import math
@@ -18,6 +20,17 @@ from .processes import process_options
 
 
 GNINA_SHA = "5d33538324b40050a03aa262d51832837e0ea6cc100945abbd2d7b732589690e"
+_allowed_pockets = ContextVar("blind_allowed_pocket_digests", default=None)
+
+
+@contextmanager
+def blind_pockets(allowed_digests):
+    """Limit both eligibility checks and the actual docking call to reviewed manifests."""
+    token = _allowed_pockets.set(frozenset(allowed_digests))
+    try:
+        yield
+    finally:
+        _allowed_pockets.reset(token)
 RELEASES = {
     ("GNINA", "Linux"): ("https://github.com/gnina/gnina/releases/download/v1.3.2/gnina.1.3.2", GNINA_SHA),
     ("Vina", "Windows"): ("https://github.com/forlilab/AutoDock-Vina/releases/download/v1.2.7/vina_1.2.7_win.exe",
@@ -49,7 +62,13 @@ def load_pocket(sequence):
     key = hashlib.sha256(sequence.encode("ascii")).hexdigest()
     folder = pockets_root() / key
     try:
-        pocket = json.loads((folder / "pocket.json").read_text(encoding="utf-8"))
+        allowed = _allowed_pockets.get()
+        if allowed == frozenset():
+            raise ToolError("POCKET_NOT_READY", "No independent pocket approved for this sample.")
+        raw = (folder / "pocket.json").read_bytes()
+        if allowed is not None and hashlib.sha256(raw).hexdigest() not in allowed:
+            raise ToolError("POCKET_NOT_READY", "The registered pocket differs from the approved manifest.")
+        pocket = json.loads(raw)
         receptor = folder / "receptor.pdbqt"
         if pocket["sequence_sha256"] != key or pocket["receptor_sha256"] != checked_hash(receptor):
             raise ValueError("Sequence or receptor digest mismatch.")
