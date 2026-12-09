@@ -18,6 +18,12 @@ $pair | ConvertTo-Json | python -m dti_tool predict --input -
 
 GNINA는 Linux x86-64에서 같은 프로젝트 환경과 포켓을 준비하고 `python -m dti_tool prepare-model --model GNINA`를 실행한다. 약 1.43 GB의 공식 1.3.2 바이너리를 명시적으로 설치한다. 모델 선택 값은 `GNINA`다. Vina 1.2.7은 Windows와 Linux x86-64 CPU를 지원한다. 두 엔진 모두 설치 시 고정한 SHA-256을 검증하며, 추론은 로컬 파일만 사용한다. [GNINA 배포](https://github.com/gnina/gnina/releases/tag/v1.3.2) · [Vina 배포](https://github.com/forlilab/AutoDock-Vina/releases/tag/v1.2.7)
 
+## 이부프로펜과 사람 COX-1로 실행
+
+`python scripts/prepare_docking_pocket.py --target cox1`을 실행하면 사람 PTGS1(P23219) 서열에 포켓이 등록된다. 워크벤치에서 ‘이부프로펜–COX-1’ 예시의 입력을 다시 분석하고 Vina를 선택한다.
+
+수용체는 저장소에 포함된 사람 COX-1 실험 구조 6Y3C의 A 사슬이다. COX-1의 이부프로펜 결합 부위 문헌을 근거로 Arg120 CZ, Tyr355 OH, Tyr385 OH, Ser530 OG를 선택했다. 이 네 원자의 **6Y3C 좌표**를 감싸는 상자에 각 면으로 8 Å를 더한다. 이는 리간드와 헴이 없는 고정 수용체에서 자세를 탐색하는 설정이다. 기본 예시 SMILES는 이부프로펜의 입체형을 지정하지 않으며, 한 번의 실행은 생성된 리간드 입체구조 하나를 평가한다. [사람 COX-1 구조](https://www.rcsb.org/structure/6Y3C) · [COX-1과 이부프로펜의 접촉 잔기](https://journals.iucr.org/m/issues/2025/02/00/pen5007/)
+
 ## 다른 표적 등록
 
 `DTI_DOCKING_POCKETS` 또는 기본 `.model-cache/docking-pockets` 아래에 정규화한 전체 단백질 서열의 SHA-256으로 디렉터리를 만든다. 예제가 생성한 `receptor.pdbqt`와 `pocket.json`이 등록 형식이다. 수용체 파일은 리간드를 제거하고 필요한 보조인자와 양성자화 상태를 검토해 준비한다.

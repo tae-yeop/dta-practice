@@ -1,5 +1,6 @@
-"""Prepare the bundled human A2A receptor and the 4EIY/ZMA orthosteric box."""
+"""Prepare an offline docking pocket from a bundled, hash-verified structure."""
 
+import argparse
 import gzip
 import hashlib
 import io
@@ -19,22 +20,38 @@ from dti_tool.profile_structures import structure_catalog
 
 class Receptor(Select):
     def accept_residue(self, residue):
-        # Rigid protein-only baseline. ZMA defines the box and is removed before docking.
+        # Rigid protein-only baseline.
         return residue.id[0] == " "
 
     def accept_atom(self, atom):
         return not atom.is_disordered() or atom.get_parent()[atom.id].selected_child is atom
 
 
-def main():
-    ref = structure_catalog()["P29274"]
-    cif = PROJECT / "examples" / "structures" / "4EIY.cif.gz"
+def prepare(target):
+    accession, pdb_id = {"a2a": ("P29274", "4EIY"), "cox1": ("P23219", "6Y3C")}[target]
+    ref = structure_catalog()[accession]
+    cif = PROJECT / "examples" / "structures" / f"{pdb_id}.cif.gz"
     coords = gzip.decompress(cif.read_bytes())
     if hashlib.sha256(coords).hexdigest() != ref["cif_sha256"]:
-        raise ValueError("Unexpected 4EIY coordinate digest.")
-    chain = MMCIFParser(QUIET=True).get_structure("4EIY", io.StringIO(coords.decode("utf-8")))[0]["A"]
-    site = chain[("H_ZMA", 2401, " ")]
-    xyz = [atom.coord for atom in site if atom.element != "H"]
+        raise ValueError(f"Unexpected {pdb_id} coordinate digest.")
+    chain = MMCIFParser(QUIET=True).get_structure(pdb_id, io.StringIO(coords.decode("utf-8")))[0]["A"]
+    if target == "cox1":
+        anchors = [(120, "ARG", "CZ"), (355, "TYR", "OH"), (385, "TYR", "OH"), (530, "SER", "OG")]
+        xyz = []
+        for number, name, atom in anchors:
+            residue = chain[number]
+            if residue.resname != name:
+                raise ValueError(f"Expected {name} at {pdb_id} A {number}.")
+            xyz.append(residue[atom].coord)
+        site = "6Y3C A channel: " + ", ".join(f"{name}{number}.{atom}" for number, name, atom in anchors)
+        preparation = ("Rigid apo chain A, selected alternate locations; protein only, no heme; "
+                       "Open Babel hydrogens. Residue-guided box with 8 A padding on each face.")
+        padding = 8
+    else:
+        xyz = [atom.coord for atom in chain[("H_ZMA", 2401, " ")] if atom.element != "H"]
+        site = "4EIY A ZMA 2401"
+        preparation = "Rigid chimeric chain A, selected alternate locations; waters, ions, lipids and ZMA removed; Open Babel hydrogens."
+        padding = 6
     bounds = [(min(axis), max(axis)) for axis in zip(*xyz)]
     writer, buf = PDBIO(), io.StringIO()
     writer.set_structure(chain)
@@ -48,11 +65,13 @@ def main():
         receptor = staged / "receptor.pdbqt"
         receptor.write_text(pdbqt(buf.getvalue(), "pdb", rigid=True), encoding="ascii")
         metadata = {"source": ref["source_url"], "source_sha256": ref["cif_sha256"], "chain": "A",
-                    "site": "4EIY A ZMA 2401", "sequence_sha256": ref["sequence_sha256"],
+                    "site": site, "sequence_sha256": ref["sequence_sha256"],
                     "center": [round(float((lo+hi)/2), 3) for lo,hi in bounds],
-                    "size": [round(float(hi-lo+12), 3) for lo,hi in bounds],
-                    "preparation": "Rigid chimeric chain A, selected alternate locations; waters, ions, lipids and ZMA removed; Open Babel hydrogens.",
+                    "size": [round(float(hi-lo+2*padding), 3) for lo,hi in bounds],
+                    "preparation": preparation,
                     "openbabel_wheel": version("openbabel-wheel"), "receptor_sha256": sha256(receptor)}
+        if target == "cox1":
+            metadata["site_reference"] = "https://journals.iucr.org/m/issues/2025/02/00/pen5007/"
         (staged / "pocket.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
         if dest.exists():
             if (json.loads((dest / "pocket.json").read_text()) != metadata
@@ -60,8 +79,10 @@ def main():
                 raise ValueError("A different pocket already exists for this sequence. Choose another DTI_DOCKING_POCKETS directory.")
         else:
             staged.rename(dest)
-    print(dest)
+    return dest
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--target", choices=["a2a", "cox1"], default="a2a")
+    print(prepare(parser.parse_args().target))

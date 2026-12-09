@@ -5,9 +5,24 @@ import pytest
 from rdkit import Chem
 
 from dti_tool.docking import load_pocket, parse_poses
-from dti_tool.models import MODELS, ToolError, sha256
+from dti_tool.models import MODELS, PROJECT, ToolError, sha256
 from dti_tool.profiler import profile_input
 from dti_tool.router import route_models
+from scripts.prepare_docking_pocket import prepare
+
+
+def test_cox1_example_uses_the_registered_human_channel(tmp_path, monkeypatch):
+    monkeypatch.setenv("DTI_DOCKING_POCKETS", str(tmp_path))
+    pair = json.loads((PROJECT / "examples/requests/ibuprofen-cox1.json").read_text())
+    sequence = pair["protein_sequence"]
+    assert not profile_input(pair["smiles"], sequence)["models"]["Vina"]["eligible"]
+    folder = prepare("cox1")
+    receptor, pocket = load_pocket(sequence)
+    assert receptor.parent == folder
+    assert pocket["chain"] == "A" and "6Y3C" in pocket["site"]
+    assert pocket["center"] == pytest.approx([-32.880, -44.342, 4.029], abs=0.001)
+    assert profile_input(pair["smiles"], sequence)["models"]["Vina"]["eligible"]
+    assert prepare("cox1") == folder
 
 
 def test_docking_requires_sequence_matched_intact_receptor(tmp_path, monkeypatch):
