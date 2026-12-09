@@ -197,7 +197,7 @@ function loadDraftProfile(refresh = false) {
     return null;
   }).finally(() => {
     if (flow.request !== request) return;
-    flow.request = null; renderSpecimen(); renderDraftProfile(); renderPlan(); updateStageNav();
+    flow.request = null; renderSpecimen(); renderDraftProfile(); renderModelChoices(); updateStageNav();
     if (flow.stage === "models" && $("route-purpose").value) updateRouting();
   });
   return request.promise;
@@ -218,15 +218,17 @@ function clearRunView() {
 
 function changedPair({fromRun = false} = {}) {
   flow.edited = true;
+  const hadProfile = Boolean(flow.profile);
   flow.request?.controller.abort(); flow.request = null;
   flow.profile = null; flow.pairKey = "";
-  if (!fromRun && $("route-purpose").value) {
+  const restoreManual = !fromRun && $("route-purpose").value;
+  if (restoreManual) {
     chosenModels = new Set(flow.manualModels || defaultModels);
-    renderModelChoices();
   }
   flow.profileToken = null; resetRouting(); $("evidence-notice").textContent = "";
   if (!fromRun) clearRunView();
-  updateProfileStatus(""); renderSpecimen(); renderDraftProfile(); renderPlan();
+  updateProfileStatus(""); renderSpecimen(); renderDraftProfile();
+  if (hadProfile || restoreManual) renderModelChoices(); else renderPlan();
   const pair = draftPair();
   try {
     if (pair.smiles || pair.protein_sequence) localStorage.setItem(draftKey, JSON.stringify(pair));
@@ -242,6 +244,10 @@ function renderPlan() {
   const residues = $("protein").value.replace(/\s/g, "").length;
   list.append(element("p", example?.label || (residues ? "직접 입력 · " + residues + " aa" : "입력 대기"), "plan-pair"));
   const order = [...chosenModels].filter(id => modelCatalog.has(id));
+  const blocked = order.filter(id => modelBlockReasons(modelCatalog.get(id)).length);
+  $("submit").disabled = state.busy || flow.profile?.status !== "success" || !order.length || blocked.length > 0;
+  if (!flow.profile && !$("route-purpose").value) list.append(element("p", "입력 프로파일에서 입력을 분석하면 실행할 수 있습니다.", "plan-device"));
+  if (blocked.length) list.append(element("p", "계속하려면 실행 불가 모델의 선택을 해제하세요.", "form-note error"));
   if (!order.length && !$("route-purpose").value) list.append(element("p", "실행할 모델을 선택하세요.", "muted"));
   for (const [index, id] of order.entries()) {
     const row = element("div", undefined, "plan-row"), info = element("div");
@@ -249,7 +255,8 @@ function renderPlan() {
     const device = $("device-selection").value === "auto" ? modelCatalog.get(id).default_device : $("device-selection").value;
     info.append(element("strong", modelMethods[id]?.name || id), element("small", "실행 장치 · " + (device === "cuda" ? "GPU (CUDA)" : device?.toUpperCase() || "미확인")));
     row.append(element("span", String(index + 1), "plan-number"), info);
-    if (check) row.append(element("span", {pass:"입력 가능",warn:"입력 주의",fail:"입력 미지원"}[check.status], "check-state " + check.status));
+    if (blocked.includes(id)) row.append(element("span", "실행 불가", "check-state fail"));
+    else if (check) row.append(element("span", {pass:"입력 가능",warn:"입력 주의"}[check.status], "check-state " + check.status));
     list.append(row);
   }
   if (order.length > 1) list.append(element("p", "선택한 순서대로 한 모델씩 실행합니다.", "plan-device"));

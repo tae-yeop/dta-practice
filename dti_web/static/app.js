@@ -64,6 +64,9 @@ const modelMethods = {
   },
 };
 const fixes = {
+  POCKET_NOT_READY: ["실행 당시 도킹할 포켓이 준비되지 않았습니다.", "이 단백질 서열에 맞는 수용체와 탐색 영역을 등록한 뒤 입력을 다시 분석하세요."],
+  INVALID_POCKET: ["등록된 도킹 포켓을 읽을 수 없습니다.", "수용체 파일과 pocket.json의 좌표·해시를 확인하고 다시 분석하세요."],
+  UNSUPPORTED_PLATFORM: ["현재 운영체제에서 지원하지 않는 엔진입니다.", "해당 엔진을 지원하는 환경에서 실행하거나 모델 선택을 변경하세요."],
   MODEL_NOT_READY: ["모델 가중치를 먼저 준비해 주세요.", "아래 ‘모델 준비 상태’의 명령으로 공식 체크포인트를 설치한 뒤 다시 실행할 수 있습니다."],
   MODEL_INTEGRITY_ERROR: ["모델 파일 검증에 실패했습니다.", "체크포인트 파일과 manifest의 해시를 확인해 주세요."],
   INVALID_SMILES: ["SMILES를 해석할 수 없습니다.", "분자 표기와 괄호, 고리 번호를 확인한 뒤 다시 실행해 주세요."],
@@ -397,24 +400,49 @@ function inputLimits(item) {
   if (item.default_device) parts.push(`자동: ${item.default_device === "cuda" ? "GPU" : item.default_device.toUpperCase()}`);
   return parts.join(" · ");
 }
+function engineIssue(item) {
+  const checkpoint = item.checkpoint;
+  if (checkpoint?.status === "ready") return "";
+  if (item.model === "GNINA" && checkpoint?.code === "UNSUPPORTED_PLATFORM")
+    return "GNINA는 Linux x86-64 환경에서 실행할 수 있습니다.";
+  return checkpoint?.message || fixes[checkpoint?.code]?.[0] || "모델 준비 상태를 확인하세요.";
+}
+function modelBlockReasons(item) {
+  const issue = engineIssue(item);
+  const reasons = issue ? [issue] : [];
+  const profile = flow.profile?.models?.[item.model];
+  if (profile?.eligible === false) {
+    const failed = profile.checks.filter(check => check.status === "fail");
+    for (const check of failed) {
+      if (Number.isFinite(check.maximum)) reasons.push(`${profileRules[check.rule] || check.rule} · 입력 ${check.observed}, 최대 ${check.maximum}`);
+      else reasons.push(check.code === "POCKET_NOT_READY" ? check.description : fixes[check.code]?.[0] || check.description);
+    }
+  }
+  if (item.model === "Vina" && $("device-selection").value === "cuda")
+    reasons.push("Vina는 CPU에서 실행합니다. 실행 장치를 자동 또는 CPU로 선택하세요.");
+  return reasons;
+}
 function renderModelChoices() {
   const list = $("model-selection"); list.replaceChildren();
   for (const item of modelCatalog.values()) {
     const row = element("label", undefined, "model-option");
     const checkbox = element("input"); checkbox.type = "checkbox"; checkbox.name = "models"; checkbox.value = item.model;
     checkbox.checked = chosenModels.has(item.model); checkbox.defaultChecked = defaultModels.includes(item.model);
+    const reasons = modelBlockReasons(item);
+    checkbox.disabled = reasons.length > 0 && !checkbox.checked;
     checkbox.addEventListener("change", () => {
       if ($("route-purpose").value) resetRouting();
       if (checkbox.checked) chosenModels.add(item.model); else chosenModels.delete(item.model);
+      checkbox.disabled = reasons.length > 0 && !checkbox.checked;
       clearRunView(); countInputs(); renderPlan();
     });
     const text = element("span", undefined, "model-option-text");
     const heading = element("span", undefined, "model-option-heading");
-    const ready = item.checkpoint?.status === "ready";
+    const ready = !reasons.length;
     heading.append(element("strong", modelMethods[item.model]?.name || item.display_name || item.model),
-      element("span", ready ? "준비됨" : "준비 필요", `model-availability ${ready ? "ready" : ""}`));
+      element("span", ready ? (flow.profile?.status === "success" ? "실행 가능" : "설치됨") : "실행 불가", `model-availability ${ready ? "ready" : ""}`));
     text.append(heading, element("small", item.description || inputLimits(item)));
-    if (!ready) text.append(element("small", item.checkpoint?.message || "모델 준비 상태를 확인하세요.", "model-unavailable"));
+    for (const reason of reasons) text.append(element("small", reason, "model-unavailable"));
     row.append(checkbox, text);
     const card = element("div", undefined, "model-card");
     card.append(row);
@@ -429,7 +457,6 @@ function renderModelChoices() {
     list.append(card);
   }
   if (!modelCatalog.size) list.append(element("p", "사용 가능한 모델 목록이 없습니다.", "field-hint"));
-  $("submit").disabled = state.busy || !modelCatalog.size;
   countInputs(); renderPlan();
 }
 function note(message, error = false) {
@@ -438,7 +465,7 @@ function note(message, error = false) {
 }
 function setBusy(busy) {
   state.busy = busy;
-  $("submit").disabled = busy || !modelCatalog.size;
+  renderPlan();
   $("submit").replaceChildren(document.createTextNode(busy ? "예측 실행 중" : "예측 실행"), element("span", busy ? "…" : "↗"));
 }
 function setDownload(id, run, kind, enabled) {
@@ -702,9 +729,9 @@ async function refreshHealth() {
     const list = $("model-state"), setup = $("setup-command");
     list.replaceChildren(); setup.replaceChildren(); setup.hidden = true;
     for (const item of models) {
-      const ready = item.checkpoint?.status === "ready";
-      list.append(element("p", `${item.model}: ${ready ? "파일 검증 완료 · 실제 로딩은 실행 시 확인" : item.checkpoint?.message || "준비가 필요합니다."}`));
-      if (!ready) {
+      const issue = engineIssue(item);
+      list.append(element("p", `${item.model}: ${issue || "파일 검증 완료 · 실제 로딩은 실행 시 확인"}`));
+      if (issue && item.checkpoint?.code !== "UNSUPPORTED_PLATFORM") {
         setup.hidden = false;
         setup.append(element("code", item.setup_command || `.venv\\Scripts\\python.exe -m dti_tool prepare-model --model ${item.model}`));
         if (item.source_url) {
@@ -745,7 +772,7 @@ async function poll() {
 }
 $("smiles").addEventListener("input", () => { countInputs(); syncExampleWithInput(); changedPair(); });
 $("protein").addEventListener("input", () => { countInputs(); syncExampleWithInput(); changedPair(); });
-$("device-selection").addEventListener("change", () => { describeDevice(); clearRunView(); renderPlan(); });
+$("device-selection").addEventListener("change", () => { clearRunView(); renderModelChoices(); });
 function syncExampleWithInput() {
   if (!exampleLibrary.size) return;
   const smiles = $("smiles").value.trim();
@@ -823,7 +850,9 @@ $("prediction-form").addEventListener("submit", async (event) => {
   if (!smiles.trim() || !protein_sequence.trim()) { goToStage("input"); updateProfileStatus("화합물과 단백질 서열을 모두 입력하세요.", true); return; }
   const models = [...chosenModels].filter(name => modelCatalog.has(name));
   if (!models.length) return note("실행할 모델을 하나 이상 선택해 주세요.", true);
-  if (flow.profile?.status === "error") { goToStage("input"); return; }
+  if (flow.profile?.status !== "success") { goToStage("input"); analyzeDraft(); return; }
+  if (models.some(id => modelBlockReasons(modelCatalog.get(id)).length))
+    return note("실행 불가로 표시된 모델의 선택을 해제하세요.", true);
   const revision = flow.revision;
   setBusy(true); note("로컬 실행을 요청하고 있습니다.");
   try {
