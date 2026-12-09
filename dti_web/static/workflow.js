@@ -1,8 +1,8 @@
 "use strict";
 
-const flow = {stage: "input", pairKey: "", profile: null, request: null, timer: null, view: "protein", run: null, edited: false, revision: 0};
+const flow = {stage: "input", pairKey: "", profile: null, request: null, view: "protein", run: null, edited: false, revision: 0};
 const stageCopy = {
-  input: ["입력 프로파일", "분자 구조와 표적 서열을 확인하세요."],
+  input: ["입력 프로파일", "SMILES와 단백질 서열을 입력한 뒤 입력 분석을 누르세요."],
   models: ["모델 선택", "예측하려는 값과 입력 조건을 보고 실행 순서를 확인하세요."],
   execution: ["실행 추적", "모델별 진행 상황과 실제 호출 기록을 확인하세요."],
   results: ["결과 해석", "각 모델의 예측값과 측정 대상, 해석 범위를 확인하세요."],
@@ -10,9 +10,9 @@ const stageCopy = {
 const recentSummaries = new Map();
 let latestRuns = [], summaryBusy = false;
 
-function runListButton(run, compact) {
+function runListButton(run) {
   const summary = recentSummaries.get(run.run_id);
-  const button = element("button", undefined, compact ? "recent-run" : "history-item");
+  const button = element("button", undefined, "history-item");
   button.type = "button"; button.setAttribute("aria-pressed", String(run.run_id === state.selected));
   button.append(element("strong", summary?.name || (sourceNames[run.source] || run.source) + " 실행"),
     element("small", summary?.models || sourceNames[run.source] || run.source),
@@ -21,21 +21,19 @@ function runListButton(run, compact) {
   return button;
 }
 
-function paintRunLists() {
-  for (const [id, rows] of [["recent-runs", latestRuns.slice(0, 3)], ["history", latestRuns]]) {
-    const root = $(id), active = root.contains(document.activeElement) ? [...root.children].indexOf(document.activeElement) : -1;
-    root.replaceChildren(...rows.map(run => runListButton(run, id === "recent-runs")));
-    if (!rows.length) root.append(element("p", "저장된 실행이 없습니다.", "muted"));
-    if (active >= 0) root.children[active]?.focus({preventScroll: true});
-  }
+function paintHistory() {
+  const root = $("history"), active = [...root.children].indexOf(document.activeElement);
+  root.replaceChildren(...latestRuns.map(runListButton));
+  if (!latestRuns.length) root.append(element("p", "저장된 실행이 없습니다.", "muted"));
+  if (active >= 0) root.children[active]?.focus({preventScroll: true});
 }
 
 async function loadRunSummaries() {
-  if (summaryBusy || !exampleLibrary.size) return;
+  if (summaryBusy || !exampleLibrary.size || !$("history-sidebar").open) return;
   summaryBusy = true;
   try {
-    for (const [index, run] of latestRuns.entries()) {
-      if (index >= 3 && !$("history-sidebar").open) break;
+    for (const run of latestRuns) {
+      if (!$("history-sidebar").open) break;
       if (recentSummaries.has(run.run_id)) continue;
       try {
         const record = await api(projectRuns + "/" + run.run_id);
@@ -45,7 +43,7 @@ async function loadRunSummaries() {
         recentSummaries.set(run.run_id, {name: runLabel(record), models: labels.join(" · ") || "근거 조회"});
       } catch { continue; }
     }
-    paintRunLists();
+    paintHistory();
   } finally { summaryBusy = false; }
 }
 
@@ -87,12 +85,13 @@ function renderStageHeading() {
   const stage = flow.stage;
   const pair = exampleLibrary.get($("example-select").value);
   const title = $("stage-title");
-  title.classList.toggle("pair-title", Boolean(pair && stage === "input"));
-  title.textContent = stage === "input" && pair
-    ? pair.compound.name + " × " + targetLabel(pair.target.name) : stageCopy[stage][0];
+  title.textContent = stageCopy[stage][0];
+  $("new-run").hidden = isArchive || (stage === "input" && !$("smiles").value && !$("protein").value);
   $("stage-description").textContent = flow.run && ["execution", "results"].includes(stage)
     ? runLabel(flow.run) + " · " + date(flow.run.created_at)
-    : stageCopy[stage][1];
+    : stage === "input" && flow.profile?.status === "success"
+      ? (pair ? pair.compound.name + " × " + targetLabel(pair.target.name) : "직접 입력") + " · 입력 분석 완료"
+      : stageCopy[stage][1];
 }
 
 function draftPair() {
@@ -103,14 +102,13 @@ function renderSpecimen() {
   const body = $("preview-body"), profile = flow.profile;
   body.replaceChildren();
   renderStageHeading();
-  body.closest(".specimen").classList.toggle("compound-view", flow.view === "compound");
+  const panel = body.closest(".specimen");
+  panel.hidden = profile?.status !== "success";
+  if (panel.hidden) return;
+  panel.classList.toggle("compound-view", flow.view === "compound");
   $("view-protein").setAttribute("aria-pressed", String(flow.view === "protein"));
   $("view-drug").setAttribute("aria-pressed", String(flow.view === "compound"));
   const ref = profile?.protein?.reference_structures?.records?.[0];
-  if (!profile) {
-    body.append(element("p", flow.request ? "구조를 확인하는 중…" : "분자와 서열을 입력하면 구조가 표시됩니다.", "specimen-empty"));
-    return;
-  }
   const showProtein = flow.view === "protein";
   const entity = showProtein ? profile.protein : profile.compound;
   const match = profile.catalog?.[showProtein ? "protein" : "compound"]?.matches?.[0];
@@ -164,7 +162,6 @@ function updateProfileStatus(message, isError = false) {
 }
 
 function loadDraftProfile(refresh = false) {
-  clearTimeout(flow.timer);
   const pair = draftPair(), key = JSON.stringify(pair);
   if (!pair.smiles.trim() || !pair.protein_sequence.trim()) return Promise.resolve(null);
   if (flow.request?.key === key) return flow.request.promise;
@@ -180,7 +177,8 @@ function loadDraftProfile(refresh = false) {
     $("refresh-public-evidence").disabled = true;
     $("evidence-notice").textContent = "PubChem·PDBe·RCSB에서 이 입력의 기록을 조회하고 있습니다…";
   }
-  renderSpecimen();
+  if (!refresh) updateProfileStatus("입력을 분석하는 중…");
+  renderSpecimen(); renderDraftProfile();
   request.promise = api("/api/profile", {method: "POST", headers: {"Content-Type": "application/json"},
     body: refresh ? JSON.stringify({...pair, refresh_evidence:true}) : key, signal: controller.signal},
     response => { request.token = response.headers.get("X-Profile-Token"); }).then(profile => {
@@ -188,9 +186,8 @@ function loadDraftProfile(refresh = false) {
     flow.pairKey = key; flow.profile = profile; flow.profileToken = request.token;
     if (refresh) $("evidence-notice").textContent = "조회 결과는 모델·실험 근거에서 확인할 수 있습니다.";
     const invalid = profile.status !== "success";
-    const matches = Object.values(profile.models || {});
-    updateProfileStatus(invalid ? fixes[profile.error?.code]?.[0] || profile.error?.message || "입력을 확인하세요."
-      : "입력 가능 모델 " + matches.filter(item => item.eligible).length + " / " + matches.length + "개", invalid);
+    const error = profile.errors?.[0] || profile.error;
+    updateProfileStatus(invalid ? fixes[error?.code]?.[0] || error?.message || "입력 형식을 확인하세요." : "", invalid);
     return profile;
   }).catch(error => {
     if (!controller.signal.aborted) {
@@ -219,26 +216,23 @@ function clearRunView() {
   renderExecution(); updateStageNav();
 }
 
-function changedPair(immediate = false, keepRun = false) {
+function changedPair({fromRun = false} = {}) {
   flow.edited = true;
-  clearTimeout(flow.timer); flow.request?.controller.abort(); flow.request = null;
+  flow.request?.controller.abort(); flow.request = null;
   flow.profile = null; flow.pairKey = "";
-  if (!keepRun && $("route-purpose").value) {
+  if (!fromRun && $("route-purpose").value) {
     chosenModels = new Set(flow.manualModels || defaultModels);
     renderModelChoices();
   }
   flow.profileToken = null; resetRouting(); $("evidence-notice").textContent = "";
-  if (!keepRun) clearRunView();
+  if (!fromRun) clearRunView();
   updateProfileStatus(""); renderSpecimen(); renderDraftProfile(); renderPlan();
   const pair = draftPair();
   try {
     if (pair.smiles || pair.protein_sequence) localStorage.setItem(draftKey, JSON.stringify(pair));
     else localStorage.removeItem(draftKey);
   } catch { /* Analysis can proceed without browser storage. */ }
-  if (pair.smiles.trim() && pair.protein_sequence.trim()) {
-    if (immediate) loadDraftProfile();
-    else flow.timer = setTimeout(loadDraftProfile, 550);
-  }
+  if (fromRun) loadDraftProfile();
 }
 
 function renderPlan() {
@@ -374,9 +368,13 @@ function renderDraftProfile() {
     link.removeAttribute("href");
   }
   const profile = flow.stage === "input" && flow.profile;
+  const ready = profile?.status === "success";
+  $("analyze-input").hidden = ready;
+  $("analyze-input").disabled = !!flow.request;
+  $("next-models").hidden = !ready;
   $("refresh-public-evidence").disabled = !profile?.pair_id || !!flow.request;
-  $("preview-profile").hidden = !profile;
-  if (!profile) return;
+  $("preview-profile").hidden = !ready;
+  if (!ready) return;
   link.href = profileJsonUrl(profile);
   for (const button of body.querySelectorAll("[data-profile-view]")) {
     const view = button.dataset.profileView;
@@ -403,7 +401,14 @@ function initWorkflow() {
   $("refresh-public-evidence").addEventListener("click", () => loadDraftProfile(true));
   for (const id of ["route-purpose", "route-budget", "route-endpoint"]) $(id).addEventListener("change", updateRouting);
   for (const button of document.querySelectorAll("#stage-nav button")) {
-    button.addEventListener("click", () => goToStage(button.dataset.stage));
+    button.addEventListener("click", async () => {
+      if (button.dataset.stage === "models" && flow.stage === "input" && flow.profile?.status !== "success"
+          && ($("smiles").value.trim() || $("protein").value.trim())) {
+        const profile = await analyzeDraft();
+        if (profile?.status !== "success" || flow.stage !== "input") return;
+      }
+      goToStage(button.dataset.stage);
+    });
   }
   for (const [id, view] of [["view-drug", "compound"], ["view-protein", "protein"]]) {
     $(id).addEventListener("click", () => {
@@ -411,18 +416,25 @@ function initWorkflow() {
       renderSpecimen();
     });
   }
-  $("next-models").addEventListener("click", async () => {
-    const pair = draftPair();
-    if (!pair.smiles.trim() || !pair.protein_sequence.trim()) {
-      updateProfileStatus("화합물 SMILES와 단백질 서열을 모두 입력하세요.", true);
-      $(pair.smiles.trim() ? "protein" : "smiles").focus(); return;
-    }
-    const profile = await loadDraftProfile();
-    if (profile?.status === "success" && flow.stage === "input") goToStage("models");
-  });
+  $("analyze-input").addEventListener("click", analyzeDraft);
+  $("next-models").addEventListener("click", () => goToStage("models"));
   $("next-results").addEventListener("click", () => goToStage("results"));
   $("roadmap").addEventListener("click", () => openModal("파이프라인 흐름도", [document.createElement("dta-pipeline")]));
+  $("all-paths").addEventListener("click", () => {
+    const diagram = document.createElement("dta-pipeline");
+    diagram.setAttribute("view", "all");
+    openModal("전체 분석 경로", [diagram]);
+  });
   $("history-close").addEventListener("click", () => $("history-sidebar").close());
-  $("all-runs").addEventListener("click", () => $("toggle-history").click());
   clearRunView(); renderSpecimen(); goToStage("input", false);
+}
+
+function analyzeDraft() {
+  const pair = draftPair();
+  if (!pair.smiles.trim() || !pair.protein_sequence.trim()) {
+    updateProfileStatus("화합물 SMILES와 단백질 서열을 모두 입력하세요.", true);
+    $(pair.smiles.trim() ? "protein" : "smiles").focus();
+    return;
+  }
+  return loadDraftProfile();
 }

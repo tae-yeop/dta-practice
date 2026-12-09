@@ -1,4 +1,40 @@
 /* The standalone roadmap embeds this component via scripts/sync_roadmap.py. */
+function moduleFlowFigure(steps) {
+  const paths = {
+    pair:"M5 9h14m7 0h15M5 16h8m7 0h21M5 23h19m6 0h11",
+    records:"M10 6h21v21H10z M31 10h5v21H16v-4 M14 12h12m-12 6h12",
+    graph:"M10 16l9-9 13 5 4 13-14 2z M19 7l3 20m10-15-22 4",
+    router:"M4 16h13m0 0 10-9h14m-24 9 10 9h14m-5-22 5 4-5 4m0 10 5 4-5 4",
+    search:"M26 14a9 9 0 1 1-18 0 9 9 0 0 1 18 0zm-2 7 11 9",
+    pocket:"M4 8l7 16 12 4 12-7 7-15 M15 8l7-3 7 5-2 8-8 1z",
+    score:"M6 5v22h34M13 22v-5m8 5V9m8 13V6m7 16V12",
+    vectors:"M5 9h24m-24 6h13m-13 8h20m10-6 4 4 6-8",
+    merge:"M4 6h9l12 10h16M4 26h9l12-10m10-5 6 5-6 5",
+    workers:"M6 6h9v9H6z M18 12h9v9h-9z M30 18h9v9h-9z",
+    archive:"M5 7h14l4 5h18v16H5z M12 18h19m-19 5h13",
+    pose:"M7 21l10-15 18 6 3 13-18 3z M17 6l3 22m15-16L7 21",
+  };
+  const figure = document.createElement("figure");
+  figure.className = "module-flow";
+  figure.setAttribute("aria-label", "입력에서 출력까지");
+  steps.forEach(([icon, caption], index) => {
+    const cell = document.createElement("div");
+    const picture = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    picture.setAttribute("viewBox","0 0 46 34");
+    picture.setAttribute("aria-hidden","true");
+    const path = document.createElementNS(picture.namespaceURI,"path");
+    path.setAttribute("d",paths[icon]);
+    picture.append(path);
+    const role = document.createElement("small");
+    role.textContent = ["입력","처리","출력"][index];
+    const label = document.createElement("strong");
+    label.textContent = caption;
+    cell.append(role, picture, label);
+    figure.append(cell);
+  });
+  return figure;
+}
+
 (() => {
   "use strict";
   const {orchestrator, verifier} = DtaMethodMap.agents;
@@ -50,6 +86,17 @@
       "학습·검증 데이터로 결합 규칙을 선택하고 별도 보정 세트에서 예측구간을 조정합니다. 추가 검증 정책까지 고정한 뒤 최종 평가합니다."),
     evaluate: stage("에이전트 효과 평가", "planned", null, research, "정확도·신뢰성·계산 비용 비교",
       "같은 데이터와 도구, 예산으로 고정 파이프라인, 오케스트레이터 단독, 검증 에이전트를 추가한 구성을 비교합니다.")
+  };
+
+  const currentFlows = {
+    profile: [["pair","SMILES · 단백질 서열"],["search","분자와 서열 확인"],["records","입력 프로파일"]],
+    database: [["records","화합물 · 표적 식별자"],["search","공개 DB 조회"],["records","실험 · 구조 근거"]],
+    router: [["records","프로파일 · 분석 목적"],["router","입력 조건과 예산 비교"],["records","경로와 선택 근거"]],
+    routeEnd: [["records","실험 · 구조 조회 결과"],["search","근거 충족 여부 확인"],["records","조회 결과 또는 보류 사유"]],
+    workers: [["pair","입력 쌍 · 선택 모델"],["workers","모델별 순차 실행"],["score","모델 출력 또는 오류"]],
+    collector: [["score","모델별 출력 · 오류"],["merge","성공 · 실패별 수집"],["records","모델별 결과 목록"]],
+    harmonize: [["records","실험 기록 · 예측값"],["merge","지표와 단위 대조"],["score","비교 가능한 값 · 개별 점수"]],
+    history: [["records","입력 · 실행 이벤트 · 결과"],["archive","프로젝트 실행에 저장"],["records","결과 JSON · 호출 로그"]],
   };
 
   // Coordinates use a four-column landscape grid or a two-column portrait grid.
@@ -140,9 +187,10 @@
   class PipelineDiagram extends HTMLElement {
     connectedCallback() {
       this.graphId = "pipeline-" + (++instances);
-      this.mode = "methods";
+      this.overview = this.getAttribute("view") === "current";
+      this.mode = this.overview ? "current" : "methods";
       this.direction = "vertical";
-      this.methodFocus = "ranking";
+      this.methodFocus = this.getAttribute("view") === "all" ? "all" : "ranking";
       this.compact = this.clientWidth < 760;
       const header = html("div", undefined, "pipe-header");
       this.switches = html("div", undefined, "pipe-switches");
@@ -215,12 +263,20 @@
       this.detail = html("dialog", undefined, "pipe-detail");
       const titleId = this.graphId + "-detail";
       this.detail.setAttribute("aria-labelledby", titleId);
+      this.detail.addEventListener("keydown", event => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          this.detail.close();
+        }
+      });
       this.detail.onclick = event => {
         if (event.target !== this.detail) return;
         const r = this.detail.getBoundingClientRect();
         if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) this.detail.close();
       };
-      this.replaceChildren(header, this.methodControls, this.owners, this.caption, this.board, this.detail);
+      if (this.overview) this.replaceChildren(this.board, this.detail);
+      else this.replaceChildren(header, this.methodControls, this.owners, this.caption, this.board, this.detail);
       this.render();
       this.observer = new ResizeObserver(([entry]) => {
         if (entry.contentRect.width && (entry.contentRect.width < 760) !== this.compact) {
@@ -336,6 +392,18 @@
       close.onclick = () => this.detail.close();
       const header = html("div",undefined,"pipe-detail-head");
       header.append(title,close);
+      if (this.overview || this.getAttribute("view") === "all") {
+        const upstream = this.visibleEdges.filter(edge => edge.to === id).map(edge => modules[edge.from].output);
+        const input = upstream.length > 1 ? upstream.length + "개 경로의 산출물" : upstream[0];
+        const steps = currentFlows[id] || [
+          ["records",input || (id === "split" ? "실험 데이터" : "화합물 · 단백질 입력")],
+          ["workers",mod.name],["records",mod.output],
+        ];
+        this.detail.replaceChildren(header,moduleFlowFigure(steps),html("p",mod.description));
+        if (!this.overview) this.detail.append(html("small",statuses[mod.state] + " · " + (mod.executor || mod.owner)));
+        this.detail.showModal();
+        return;
+      }
       const info = html("dl");
       const pairs = [["모듈 상태", statuses[mod.state]], ["현재 실행 모듈", mod.executor || "미구현"],
         [this.mode === "study" ? "평가 책임" : "설계 책임 (예정)", mod.owner]];

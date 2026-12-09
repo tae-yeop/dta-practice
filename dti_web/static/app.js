@@ -17,15 +17,18 @@ const statusNames = {queued: "대기 중", running: "실행 중", success: "완�
 const modelLabels = {CNN_CNN_BindingDB: "CNN · 서열 DTA", MPNN_CNN_BindingDB: "MPNN · 약물 그래프 DTA", ConPLex_v1_BindingDB: "ConPLex · DTI 점수", Boltz2: "Boltz-2 · 3D 구조·affinity"};
 const modelMethods = {
   Vina: {id:"method-vina", name:"AutoDock Vina", category:"포켓 도킹", drug:"리간드 3D",
+    diagram:[["pocket","리간드 · 수용체 포켓"],["search","결합 자세 탐색"],["pose","후보 자세 · 도킹 에너지"]],
     protein:"준비된 수용체", structure:"등록된 포켓 내 자세 탐색", output:"도킹 에너지 · kcal/mol",
     explanation:"수용체를 고정하고 포켓 안에서 리간드 자세를 탐색합니다. 첫 자세의 Vina 점수와 후보 좌표를 보관합니다.",
     limit:"도킹 에너지는 실험 결합 자유에너지나 IC50로 환산할 수 없습니다.", source:"https://vina.scripps.edu/"},
   GNINA: {id:"method-gnina", name:"GNINA", category:"CNN 재점수화 도킹", drug:"리간드 3D",
+    diagram:[["pocket","리간드 · 수용체 포켓"],["score","도킹 후 CNN 자세 평가"],["pose","선택 자세 · CNNaffinity"]],
     protein:"준비된 수용체", structure:"포켓 도킹 후 CNN 평가", output:"CNNaffinity · CNNscore · 도킹 에너지",
     explanation:"도킹 후 CNNscore로 자세를 정렬하고 첫 자세의 CNNaffinity를 친화도 예측 점수로 보관합니다.",
     limit:"CNNscore는 자세 평가에 쓰입니다. CNNaffinity의 실험 지표와 보정은 별도로 검토해야 합니다.", source:"https://github.com/gnina/gnina"},
   CNN_CNN_BindingDB: {
     id: "method-cnn", name: "CNN_CNN", category: "서열 패턴 학습",
+    diagram:[["pair","SMILES · 단백질 서열"],["merge","두 CNN의 특징 결합"],["score","로그 친화도 점수"]],
     drug: "SMILES 문자열 → 1D CNN", protein: "아미노산 서열 → 1D CNN", structure: "사용하지 않음",
     output: "로그 친화도 점수 · 정확한 예측 대상 미확인",
     explanation: "약물과 단백질을 각각 1차원 CNN으로 읽어 짧은 구간의 패턴을 추출합니다. 두 특징 벡터를 합쳐 친화도 점수 하나를 예측합니다. 이름의 앞 CNN은 약물, 뒤 CNN은 단백질 인코더이며 BindingDB는 학습 데이터의 출처입니다.",
@@ -34,6 +37,7 @@ const modelMethods = {
   },
   MPNN_CNN_BindingDB: {
     id: "method-mpnn", name: "MPNN_CNN", category: "약물 2D 그래프 학습",
+    diagram:[["graph","분자 그래프 · 단백질 서열"],["merge","MPNN과 CNN 특징 결합"],["score","로그 친화도 점수"]],
     drug: "원자·결합 그래프 → MPNN", protein: "아미노산 서열 → 1D CNN", structure: "사용하지 않음",
     output: "로그 친화도 점수 · 정확한 예측 대상 미확인",
     explanation: "SMILES를 원자가 점, 화학결합이 선인 2D 그래프로 자동 변환합니다. MPNN(메시지 전달 신경망)이 연결된 주변 원자·결합 정보를 반복해서 모아 분자 특징을 만들고, 단백질 CNN의 특징과 합쳐 친화도 점수를 예측합니다.",
@@ -42,6 +46,7 @@ const modelMethods = {
   },
   ConPLex_v1_BindingDB: {
     id: "method-conplex", name: "ConPLex", category: "단백질 언어모델 · 대조학습",
+    diagram:[["pair","화합물 · 단백질 서열"],["vectors","분자 지문과 서열의 벡터 비교"],["score","상호작용 유사도"]],
     drug: "Morgan 분자 지문", protein: "ProtBert 언어모델", structure: "사용하지 않음",
     output: "코사인 유사도 · DTI 상호작용 점수",
     explanation: "약물은 부분구조를 기록한 Morgan fingerprint로, 단백질은 대량의 서열로 사전학습된 ProtBert의 특징 벡터로 표현합니다. 상호작용하는 약물·단백질의 표현이 공통 공간에서 가까워지도록 학습한 모델이며, 현재 구현은 두 벡터의 코사인 유사도를 출력합니다.",
@@ -50,6 +55,7 @@ const modelMethods = {
   },
   Boltz2: {
     id: "method-boltz2", name: "Boltz-2", category: "3D 복합체 구조 · affinity",
+    diagram:[["pair","분자 결합 정보 · 서열"],["pose","복합체 구조 예측"],["score","3D 좌표 · 친화도 · 결합 확률"]],
     drug: "원자·결합 정보", protein: "단백질 서열 정보", structure: "복합체 3D 좌표 생성",
     output: "log10(IC50/µM) · binder 확률 · 복합체 구조",
     explanation: "Pairformer로 분자 구성요소 사이의 관계를 처리하고, 확산 모델로 원자의 3D 좌표를 생성합니다. 현재 파이프라인은 단백질–약물 복합체 구조를 예측한 뒤 affinity와 binder 확률을 계산합니다. SMILES와 서열에서 시작하므로 PDB를 따로 준비할 필요가 없습니다.",
@@ -409,7 +415,18 @@ function renderModelChoices() {
       element("span", ready ? "준비됨" : "준비 필요", `model-availability ${ready ? "ready" : ""}`));
     text.append(heading, element("small", item.description || inputLimits(item)));
     if (!ready) text.append(element("small", item.checkpoint?.message || "모델 준비 상태를 확인하세요.", "model-unavailable"));
-    row.append(checkbox, text); list.append(row);
+    row.append(checkbox, text);
+    const card = element("div", undefined, "model-card");
+    card.append(row);
+    const method = modelMethods[item.model];
+    if (method) {
+      const guide = modalAction(method.name + " · 작동 원리", () => [
+        moduleFlowFigure(method.diagram), element("p", method.explanation), methodLink(item.model, "방법과 해석 범위 자세히 ↗")
+      ], "원리 보기");
+      guide.setAttribute("aria-label", method.name + " 작동 원리 보기");
+      card.append(guide);
+    }
+    list.append(card);
   }
   if (!modelCatalog.size) list.append(element("p", "사용 가능한 모델 목록이 없습니다.", "field-hint"));
   $("submit").disabled = state.busy || !modelCatalog.size;
@@ -640,7 +657,7 @@ function renderHistory(runs) {
   const signature = JSON.stringify(runs.map(r => [r.run_id, r.status])) + state.selected;
   if (signature === state.historySignature) return;
   state.historySignature = signature;
-  latestRuns = runs; paintRunLists(); loadRunSummaries();
+  latestRuns = runs; paintHistory(); loadRunSummaries();
 }
 async function selectRun(runId, {loadInput = false, preferResult = loadInput} = {}) {
   if ($("history-sidebar").open) $("history-sidebar").close();
@@ -661,7 +678,7 @@ async function selectRun(runId, {loadInput = false, preferResult = loadInput} = 
       syncExampleWithInput();
       chosenModels = new Set(requestedModelNames(run));
       $("device-selection").value = ["auto", "cpu", "cuda"].includes(run.request.device) ? run.request.device : "cpu";
-      renderModelChoices(); changedPair(true, true);
+      renderModelChoices(); changedPair({fromRun:true});
       countInputs(); note("선택한 실행의 입력입니다. 수정하여 다시 실행할 수 있습니다.");
     }
     showRun(run);
@@ -741,7 +758,7 @@ function syncExampleWithInput() {
 function describeExample() {
   const example = exampleLibrary.get($("example-select").value);
   if (!example) {
-    $("example-description").textContent = "SMILES와 단백질 서열을 직접 입력하거나 목록에서 예시를 선택하세요.";
+    $("example-description").textContent = "";
     $("example-evidence").replaceChildren(); $("example-details").hidden = true;
     return;
   }
@@ -758,7 +775,7 @@ async function loadExamples() {
   try {
     const data = await api("/api/examples");
     const select = $("example-select"); select.replaceChildren();
-    const custom = element("option", "직접 입력 / 저장된 실행"); custom.value = ""; custom.defaultSelected = true; select.append(custom);
+    const custom = element("option", "직접 입력"); custom.value = ""; custom.defaultSelected = true; select.append(custom);
     for (const example of data.examples) {
       exampleLibrary.set(example.id, example);
       const option = element("option", example.label); option.value = example.id; select.append(option);
@@ -784,7 +801,7 @@ $("example-select").addEventListener("change", () => {
   if (!example) { $("smiles").value = ""; $("protein").value = ""; countInputs(); changedPair(); return; }
   $("smiles").value = example.input.smiles;
   $("protein").value = example.input.protein_sequence;
-  countInputs(); changedPair(true);
+  countInputs(); changedPair();
 });
 $("new-run").addEventListener("click", () => {
   if ($("history-sidebar").open) $("history-sidebar").close();
@@ -796,7 +813,11 @@ $("toggle-history").addEventListener("click", () => {
 });
 $("prediction-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (flow.stage === "input") { $("next-models").click(); return; }
+  if (flow.stage === "input") {
+    if (flow.profile?.status === "success") goToStage("models");
+    else analyzeDraft();
+    return;
+  }
   if (state.busy || ($("route-purpose").value && flow.route?.action !== "execute")) return;
   const smiles = $("smiles").value, protein_sequence = $("protein").value;
   if (!smiles.trim() || !protein_sequence.trim()) { goToStage("input"); updateProfileStatus("화합물과 단백질 서열을 모두 입력하세요.", true); return; }
@@ -885,9 +906,9 @@ tools.append(modalAction("에이전트 사용 안내", () => [...document.queryS
 document.querySelector(".rail-resources").append(tools);
 const inputHelp = element("div");
 inputHelp.append(modalAction("입력 안내", () => {
-  const nodes = [...document.querySelectorAll("#smiles-hint, #protein-hint, #model-selection-hint, #device-hint")].map(node => element("p", node.textContent));
-  for (const item of modelCatalog.values()) nodes.push(element("p", `${modelMethods[item.model]?.name || item.model}: ${inputLimits(item)}`));
-  return nodes;
+  return [element("p", "화합물은 단일 분자의 SMILES로 입력하세요."),
+    element("p", "단백질은 FASTA 헤더를 제외한 아미노산 한 글자 서열로 입력하세요."),
+    element("p", "예시를 선택하면 두 입력란이 해당 약물과 단백질로 채워집니다.")];
 }));
 document.querySelector(".input-panel .section-heading").append(inputHelp);
 document.querySelector('a[href="#model-methods"]').addEventListener("click", event => {

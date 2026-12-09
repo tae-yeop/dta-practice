@@ -43,7 +43,6 @@ button:focus-visible,a:focus-visible,select:focus-visible,textarea:focus-visible
 .sheet {min-height:0;margin-block:0;border:0;border-radius:0;background:transparent;padding-block:0 22px}
 .title-row {display:flex;align-items:center;justify-content:space-between;margin:0;padding-block:19px 16px;gap:12px}
 .title-row h1 {font-size:clamp(25px,2.45vw,36px);line-height:1.16;letter-spacing:-.055em}
-.title-row h1.pair-title {font:400 clamp(34px,3.65vw,55px)/1.04 Instrument,Georgia,serif;letter-spacing:-.035em}
 .title-row p {margin-top:4px;color:var(--muted);font-size:13px}
 #stage-title:focus {outline:none}
 .stage-pane,.input-panel,.sheet-panel,.run-summary,.trace-panel,.output-panel {min-width:0}
@@ -52,7 +51,9 @@ button:focus-visible,a:focus-visible,select:focus-visible,textarea:focus-visible
 .section-heading {display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}
 .section-heading h2,.sheet-panel h2,.run-summary h2 {font-size:16px;font-weight:660;letter-spacing:-.045em}
 .input-panel {display:flex;flex-direction:column}
-.input-panel .example-picker {margin:0 0 11px;padding:0 0 9px;border-bottom:1px solid var(--rule)}
+.sheet:has(.input-layout:not([hidden]) .specimen[hidden]) {max-width:940px}
+.input-layout:has(.specimen[hidden]) {grid-template-columns:minmax(0,1fr)}
+.input-panel .example-picker {margin:3px 0 8px;padding:10px 0 0;border-top:1px solid var(--rule);border-bottom:0}
 .example-picker label,.label-row label {font-size:13px;font-weight:600}
 #example-select {min-height:35px;padding:5px 10px;margin:3px 0;background:#f6f8f4}
 .example-picker #example-description {display:inline;color:var(--muted);font-size:11px}
@@ -88,16 +89,15 @@ button:focus-visible,a:focus-visible,select:focus-visible,textarea:focus-visible
 .specimen-readings div {min-width:0}.specimen-readings dt {font-size:11px;color:#bfcec1}
 .specimen-readings dd {margin:2px 0 0;font-size:clamp(17px,1.45vw,23px);line-height:1.22;font-weight:500;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .specimen-readings small {margin-left:4px;font-size:12px;font-weight:400}
-.specimen-empty,.specimen-image p {text-align:center;color:#c8d4ca;font-size:13px;word-break:keep-all}
-.specimen-empty {grid-column:1/-1;grid-row:1/-1;padding:45px 12px}
+.specimen-image p {text-align:center;color:#c8d4ca;font-size:13px;word-break:keep-all}
 .specimen.compound-view {background:#e5eddd;color:#233c2a}
 .compound-view .specimen-image img {width:100%;height:92%;mix-blend-mode:multiply;filter:none}
 .compound-view .specimen-image::before {display:none}
 .compound-view .specimen-readings {border-color:#b6c6af}
-.compound-view .specimen-readings dt,.compound-view .specimen-meta>span,.compound-view .specimen-empty,.compound-view .specimen-image p {color:#4d624f}
+.compound-view .specimen-readings dt,.compound-view .specimen-meta>span,.compound-view .specimen-image p {color:#4d624f}
 .compound-view .specimen-meta button {color:#28492d}
 
-#preview-profile,.recent-section {grid-column:1/-1;min-width:0}
+#preview-profile {grid-column:1/-1;min-width:0}
 #preview-profile {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:22px;border-block:1px solid var(--border);padding-block:11px}
 #preview-profile .section-heading,.profile-shortcuts,.evidence-actions {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 #preview-profile .section-heading {display:contents}
@@ -110,20 +110,28 @@ button:focus-visible,a:focus-visible,select:focus-visible,textarea:focus-visible
 .evidence-actions {grid-column:3;grid-row:1;justify-content:flex-end}
 #preview-profile .secondary-button,#preview-profile .download {font-size:12px;min-height:28px}
 #evidence-notice {grid-column:1/-1;font-size:12px}#evidence-notice:empty {display:none}
-.recent-section {margin:2px 0 0}.recent-section .section-heading {margin:0 0 5px}
-.recent-run {background:transparent;grid-template-columns:minmax(0,1fr) minmax(110px,.42fr) 135px 64px;padding:8px 4px}
 .history-item {grid-template-columns:minmax(0,1fr) minmax(90px,.48fr) 100px 50px}
-.recent-run small,.history-item small {overflow-wrap:anywhere}
+.history-item small {overflow-wrap:anywhere}
 .rail-resources {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding-block:12px 22px;border-top:1px solid var(--border);color:var(--muted);font-size:12px}
 .rail-resources .workbench-tools {display:flex;gap:14px;flex-wrap:wrap;margin:0}
 .rail-resources .modal-action {padding:4px 0;font-size:12px;color:var(--muted)}
 
-.model-layout {grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);align-items:start}
+.model-layout {grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);align-items:start;grid-template-areas:"setup diagram" "plan diagram"}
+.model-setup {grid-area:setup}.pipeline-overview {grid-area:diagram}.plan-panel {grid-area:plan}
+.plan-panel .primary {width:auto;min-width:120px;height:38px;padding:6px 12px;gap:16px}
+.plan-panel .form-note:empty {display:none}
+.pipeline-overview .section-heading {flex-wrap:wrap}
+.pipeline-overview dta-pipeline .pipe-board svg {max-width:390px;margin:auto}
+.map-jump {display:none}
 .model-options {grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.model-card {display:flex;flex-direction:column;align-items:stretch;min-width:0;border:1px solid var(--border);border-radius:7px;background:var(--surface)}
+.model-card:has(:checked) {border-color:#8ba599;background:#eef3eb}
+.model-card .model-option {flex:1;border:0;background:transparent}
+.model-card>.modal-action {align-self:flex-start;padding:2px 10px 6px 32px;font-size:12px;min-height:26px}
 .model-option {min-width:0}.model-option-heading {flex-wrap:wrap}
 .model-option .model-unavailable {overflow-wrap:anywhere}
 .model-option:has(:checked) {border-color:#8ba599;background:#eef3eb}
-.model-layout .sheet-panel:nth-child(2) {position:sticky;top:12px}
+.pipeline-overview {position:sticky;top:12px}
 .plan-row,.execution-row {gap:9px}.plan-number {font-variant-numeric:tabular-nums}
 .model-layout .stage-actions {margin:0}
 [data-pane=execution] {display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);gap:16px;align-items:start}
@@ -162,15 +170,17 @@ button:focus-visible,a:focus-visible,select:focus-visible,textarea:focus-visible
   .topbar {height:50px;gap:10px}.workspace {font-size:20px;padding-left:10px}
   .input-layout,.model-layout,[data-pane=execution] {grid-template-columns:minmax(0,1fr);gap:12px}
   .findings {grid-template-columns:minmax(0,1fr)}
-  .model-layout .sheet-panel:nth-child(2) {position:static}
+  .model-layout {grid-template-areas:"setup" "diagram" "plan"}
+  .pipeline-overview {position:static}
+  .map-jump {display:inline-block;margin-bottom:10px;font-size:13px;color:var(--accent)}
   .specimen {padding:12px 15px 0}
   #preview-body {grid-template-rows:minmax(107px,1fr) auto}
   .specimen-image {height:123px;min-height:0}.specimen-readings {padding-block:7px 10px}
   .input-panel,.sheet-panel,.trace-panel,.output-panel,.run-summary {padding:14px}
-  .recent-run,.history-item {grid-template-columns:minmax(0,1fr) auto;gap:2px 8px}
-  .recent-run small,.history-item small {grid-column:1;grid-row:2}
-  .recent-run time,.history-item time {grid-column:2;grid-row:2}
-  .recent-run .pill,.history-item .pill {grid-column:2;grid-row:1}
+  .history-item {grid-template-columns:minmax(0,1fr) auto;gap:2px 8px}
+  .history-item small {grid-column:1;grid-row:2}
+  .history-item time {grid-column:2;grid-row:2}
+  .history-item .pill {grid-column:2;grid-row:1}
   .title-row {padding-block:13px}.rail-resources .workbench-tools {gap:10px}
 }
 @media(max-width:520px){
@@ -184,5 +194,4 @@ button:focus-visible,a:focus-visible,select:focus-visible,textarea:focus-visible
   #preview-profile {grid-template-columns:1fr}
   .evidence-actions {grid-row:3;grid-column:1;justify-content:start}
   .profile-shortcuts button {min-height:36px;padding:7px;font-size:12px}.profile-shortcuts {gap:4px}
-  .title-row h1.pair-title {font-size:35px}
 }

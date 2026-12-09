@@ -41,26 +41,27 @@
     <div class="title-row"><div><h1 id="stage-title" tabindex="-1">입력 프로파일</h1><p id="stage-description">분자 구조와 표적 서열을 확인하세요.</p></div><button id="new-run" class="secondary-button" type="button">＋ 새 분석</button></div>
     <form id="prediction-form" novalidate>
       <div class="stage-pane input-layout" data-pane="input">
-        <section class="specimen" aria-labelledby="specimen-heading">
-          <div class="section-heading"><h2 id="specimen-heading">구조 관찰</h2><div class="view-switch" role="group" aria-label="미리보기 대상"><button id="view-protein" type="button" aria-pressed="true">단백질</button><button id="view-drug" type="button" aria-pressed="false">화합물</button></div></div>
-          <div id="preview-body" aria-live="polite"></div>
-        </section>
         <section class="input-panel" aria-labelledby="input-heading">
-          <div class="section-heading"><h2 id="input-heading">분석 입력</h2></div>
+          <div class="section-heading"><h2 id="input-heading">분석할 입력 쌍</h2></div>
+          <div class="field"><div class="label-row"><label for="smiles">화합물 SMILES</label><span id="smiles-count">0자</span></div>
+            <textarea id="smiles" name="smiles" rows="2" required spellcheck="false" placeholder="SMILES 입력" aria-describedby="smiles-hint"></textarea>
+            <p id="smiles-hint" class="field-hint">단일 분자 SMILES</p></div>
+          <div class="field"><div class="label-row"><label for="protein">표적 단백질 서열</label><span id="protein-count">0 aa</span></div>
+            <textarea id="protein" name="protein_sequence" rows="3" required spellcheck="false" placeholder="아미노산 서열 입력" aria-describedby="protein-hint"></textarea>
+            <p id="protein-hint" class="field-hint">FASTA 헤더 없이 아미노산 서열 입력</p></div>
           <div class="example-picker">
             <label for="example-select">예시 선택 <span id="example-total"></span></label>
             <select id="example-select" disabled aria-describedby="example-description"><option>예시를 불러오는 중…</option></select>
-            <p class="field-hint">예시를 선택하면 아래 SMILES와 단백질 서열이 바로 바뀝니다. 직접 입력해도 됩니다.</p>
-            <p id="example-description" class="field-hint">공개 데이터의 SMILES와 전체 단백질 서열을 사용합니다.</p>
+            <p id="example-description" class="field-hint"></p>
             <details id="example-details" hidden><summary>예시 출처</summary><div id="example-evidence"></div></details>
           </div>
-          <div class="field"><div class="label-row"><label for="smiles">화합물 SMILES</label><span id="smiles-count">0 / 100</span></div>
-            <textarea id="smiles" name="smiles" rows="3" required spellcheck="false" placeholder="SMILES 입력" aria-describedby="smiles-hint"></textarea>
-            <p id="smiles-hint" class="field-hint">단일 분자 · 최대 100자 · 일부 입체화학 표기 미지원</p></div>
-          <div class="field"><div class="label-row"><label for="protein">표적 단백질 서열</label><span id="protein-count">0 / 1,000 aa</span></div>
-            <textarea id="protein" name="protein_sequence" rows="6" required spellcheck="false" placeholder="아미노산 서열 입력" aria-describedby="protein-hint"></textarea>
-            <p id="protein-hint" class="field-hint">FASTA 헤더 없이 입력 · 표준 아미노산 20종 · 최대 1,000 aa</p></div>
-          <div class="stage-actions"><span id="input-feedback" role="status"></span><button id="next-models" class="primary" type="button">모델 선택 <span aria-hidden="true">→</span></button></div>
+          <div class="stage-actions"><span id="input-feedback" role="status"></span>
+            <button id="analyze-input" class="primary" type="button">입력 분석</button>
+            <button id="next-models" class="primary" type="button" hidden>모델 선택 <span aria-hidden="true">→</span></button></div>
+        </section>
+        <section class="specimen" aria-labelledby="specimen-heading" hidden>
+          <div class="section-heading"><h2 id="specimen-heading">분석 결과</h2><div class="view-switch" role="group" aria-label="미리보기 대상"><button id="view-protein" type="button" aria-pressed="true">단백질</button><button id="view-drug" type="button" aria-pressed="false">화합물</button></div></div>
+          <div id="preview-body" aria-live="polite"></div>
         </section>
         <section id="preview-profile" aria-labelledby="draft-profile-title" hidden>
           <div class="section-heading"><h2 id="draft-profile-title">구조·프로파일 상세</h2><div class="evidence-actions"><button type="button" id="refresh-public-evidence" class="secondary-button">공개 DB 근거 조회</button><a id="draft-profile-download" class="download" download="input-profile.json">전체 프로파일 JSON 저장</a></div></div>
@@ -71,13 +72,10 @@
             <button type="button" data-profile-view="evidence" aria-haspopup="dialog">모델·실험 근거 <span>↗</span></button>
           </div>
         </section>
-        <section class="recent-section" aria-labelledby="recent-heading">
-          <div class="section-heading"><h2 id="recent-heading">최근 실행</h2><button id="all-runs" class="text-button" type="button">전체 기록 →</button></div>
-          <div id="recent-runs"></div>
-        </section>
       </div>
       <div class="stage-pane model-layout" data-pane="models" hidden>
         <section class="model-setup sheet-panel">
+          <a class="map-jump" href="#pipeline-heading">전체 파이프라인 보기 ↓</a>
           <div class="route-fields">
             <label>분석 목적<select id="route-purpose"><option value="">직접 모델 선택</option><option value="measurements">기존 실험값 확인</option><option value="ranking">빠른 후보 순위 탐색</option><option value="interaction">상호작용 점수</option><option value="pose">결합 자세 확인</option><option value="ic50_prediction">IC50 예측</option><option value="docking">수용체·포켓 도킹</option></select></label>
             <label id="endpoint-field" hidden>측정 지표<select id="route-endpoint"><option value="">모든 지표</option><option>IC50</option><option>Ki</option><option>Kd</option><option>EC50</option></select></label>
@@ -91,8 +89,14 @@
           <div class="device-field"><label for="device-selection">실행 장치</label><select id="device-selection" name="device" aria-describedby="device-hint"><option value="auto">자동 · 모델별 권장 장치</option><option value="cpu">CPU · 모든 선택 모델</option><option value="cuda">GPU · 모든 선택 모델에 CUDA 강제</option></select></div>
           <p class="field-hint" id="device-hint" aria-live="polite"></p>
         </section>
-        <section class="sheet-panel"><h2>실행 계획</h2><div id="route-summary" aria-live="polite"></div><div id="plan-summary" aria-live="polite"></div></section>
-        <div class="stage-actions"><p id="form-note" class="form-note" role="status"></p><button id="submit" class="primary" type="submit" disabled>예측 실행 <span aria-hidden="true">→</span></button></div>
+        <section class="sheet-panel pipeline-overview" aria-labelledby="pipeline-heading">
+          <div class="section-heading"><h2 id="pipeline-heading" tabindex="-1">전체 파이프라인</h2><button id="all-paths" class="secondary-button" type="button" aria-haspopup="dialog">모든 분석 경로 ↗</button></div>
+          <dta-pipeline view="current"></dta-pipeline>
+        </section>
+        <section class="sheet-panel plan-panel">
+          <div class="section-heading"><h2>실행 계획</h2><button id="submit" class="primary" type="submit" disabled>예측 실행 <span aria-hidden="true">→</span></button></div>
+          <p id="form-note" class="form-note" role="status"></p><div id="route-summary" aria-live="polite"></div><div id="plan-summary" aria-live="polite"></div>
+        </section>
       </div>
     </form>
     <div class="stage-pane" data-pane="results" hidden>
@@ -114,8 +118,8 @@
     <div class="stage-actions"><button id="next-results" class="primary" type="button" disabled>결과 보기 <span aria-hidden="true">→</span></button></div>
     </div>
     <section class="methods-panel" id="model-methods" aria-labelledby="methods-heading">
-      <div class="section-heading"><h2 id="methods-heading">모델별 예측 방법</h2><span class="muted">현재 연결된 4개 모델</span></div>
-      <p class="methods-intro">입력은 모두 SMILES와 단백질 서열입니다. 모델마다 내부 표현과 예측하는 값이 다릅니다.</p>
+      <div class="section-heading"><h2 id="methods-heading">모델별 예측 방법</h2></div>
+      <p class="methods-intro">모델별 입력 표현과 출력 척도를 비교하세요. 포켓 도킹은 준비된 수용체와 포켓 좌표를 사용합니다.</p>
       <p class="methods-scroll-hint">작은 화면에서는 표를 가로로 움직여 비교할 수 있습니다.</p>
       <div class="methods-table-wrap" role="region" aria-label="모델의 입력 표현과 예측값 비교" tabindex="0">
         <table class="methods-table">

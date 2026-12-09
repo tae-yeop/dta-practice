@@ -42,7 +42,7 @@ run.cmd final decide --help
 
 입력 화면의 **공개 DB 근거 조회**에서 PubChem 실험과 표적 사슬·리간드 구조를 조회한다. **모델 선택 → 분석 목적**에서 실험값 조회, 후보 순위 탐색, 상호작용 점수, 결합 자세, IC50 예측을 선택할 수 있다. 라우터가 근거와 예산을 바탕으로 모델을 추천하며 직접 선택도 가능하다. [근거 조회와 라우팅 사용법](docs/input-profiler.md)
 
-**입력 프로파일** 단계에서 분자·서열을 편집하면서 구조와 주요 수치를 확인한다. 최근 실행 위의 **구조·프로파일 상세**에서 화합물 특성, 단백질 구조, 모델·실험 근거를 각각 모달로 열거나 전체 JSON을 저장할 수 있다. Python과 MCP에서는 `profile_input`, CLI에서는 `.venv\Scripts\python.exe -m dti_tool profile --input examples/request.json`으로 같은 JSON을 받는다. 예측 실행 시점의 프로파일은 `runs/predictions/<run_id>/input-profile.json`에 저장된다. [입력 프로파일 필드와 근거 자료 연결 방법](docs/input-profiler.md)
+**입력 프로파일** 단계에서 화합물 SMILES와 단백질 서열을 넣고 **입력 분석**을 누른다. 분석이 끝나면 구조와 주요 수치가 표시된다. **구조·프로파일 상세**에서 화합물 특성, 단백질 구조, 모델·실험 근거를 모달로 열거나 전체 JSON을 저장할 수 있다. Python과 MCP에서는 `profile_input`, CLI에서는 `.venv\Scripts\python.exe -m dti_tool profile --input examples/request.json`으로 같은 JSON을 받는다. 예측 실행 시점의 프로파일은 `runs/predictions/<run_id>/input-profile.json`에 저장된다. [입력 프로파일 필드와 근거 자료 연결 방법](docs/input-profiler.md)
 
 프로젝트 폴더에서 실행한다. 기존 추론 환경에 웹 의존성만 추가한다.
 
@@ -53,8 +53,8 @@ uv pip install --python .venv\Scripts\python.exe --cache-dir .uv-cache -r requir
 
 브라우저에서 **http://127.0.0.1:8765** 를 연다. `--port 8766`으로 포트를 바꿀 수 있다. 서버는 로컬 루프백 주소에만 바인딩한다.
 
-- 처음 열면 Aspirin과 PTGS2 / COX-2 예시의 입력 프로파일을 표시한다. **예시 선택**에서 다른 쌍을 고르거나 **새 분석**으로 빈 입력을 열 수 있다. 약물 9종·단백질 5종의 12개 예시와 출처는 [예시 안내](examples/README.md)에 있다.
-- **모델 선택으로**를 누르면 모델별 입력 조건, 실행 순서와 장치를 확인할 수 있다. **예측 실행**을 눌러야 추론을 시작한다. CNN·MPNN이 기본 선택되며 ConPLex와 Boltz-2는 따로 선택한다. 장치 기본값 `자동`은 Boltz-2에는 CUDA, 다른 모델에는 CPU를 사용한다.
+- 새 프로젝트는 빈 입력으로 열린다. **예시 선택**에서 입력 쌍을 불러오거나 **새 분석**으로 입력을 초기화할 수 있다. 약물 9종·단백질 5종의 12개 예시와 출처는 [예시 안내](examples/README.md)에 있다.
+- **모델 선택**에서 실행 순서와 장치를 확인한다. **전체 파이프라인**의 모듈이나 모델의 **원리 보기**를 누르면 입력·처리·출력이 그림으로 열린다. **예측 실행**을 눌러야 추론을 시작한다. CNN·MPNN이 기본 선택되며 ConPLex와 Boltz-2는 따로 선택한다. 장치 기본값 `자동`은 Boltz-2에는 CUDA, 다른 모델에는 CPU를 사용한다.
 - **결과 해석**에는 모델별 점수와 오류를 표시한다. **점수 해석**을 누르면 점수의 척도, 예측 대상, 보정 상태, 원시 출력을 볼 수 있다.
 - 실행 로그에 `skill.loaded`, `tool.started`, `tool.completed` / `tool.partial` / `tool.failed`가 시간순으로 나타난다. 비교 시 각 모델이 시작·종료할 때 `model.started`, `model.completed` / `model.failed`를 바로 기록한다. 스킬 파일 SHA-256과 실행 ID도 남긴다.
 - 최근 실행 선택, 요청 입력 확인, 결과 JSON·로그 JSONL 다운로드를 지원한다. 새 실행은 약 1.2초 간격으로 갱신한다.
