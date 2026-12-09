@@ -3,7 +3,8 @@
 import re
 from uuid import uuid4
 
-from dti_tool.runs import list_runs, now, read_json, runs_root, write_json
+from dti_tool.models import MODELS
+from dti_tool.runs import list_runs, now, read_json, run_dir, runs_root, write_json
 
 
 def create_project(name, description):
@@ -30,8 +31,25 @@ def get_project(project_id):
     return read_json(runs_root() / "projects" / (project_id + ".json"))
 
 
-def list_projects():
+def recent_activity(run, project):
+    folder = run_dir(run["run_id"])
+    try:
+        route = folder / "routing.json"
+        if route.is_file():
+            models = read_json(route).get("selected_models", [])
+        else:
+            request = read_json(folder / "request.json")
+            models = request.get("models", [request.get("model")]) if isinstance(request, dict) else []
+    except (OSError, ValueError):
+        models = []
+    names = [MODELS.get(m, {}).get("display_name", m) for m in models if isinstance(m, str)] if isinstance(models, list) else []
+    return {"id": run["run_id"], "project_id": project["id"], "project_name": project["name"],
+            "models": names, "status": run["status"], "created_at": run["created_at"]}
+
+
+def project_index(include_activity=False):
     projects = {}
+    recent = []
     for path in (runs_root() / "projects").glob("*.json"):
         project = read_json(path)
         projects[project["id"]] = {**project, "run_count": 0, "updated_at": project["created_at"]}
@@ -43,4 +61,9 @@ def list_projects():
             project = projects[project_id]
             project["run_count"] += 1
             project["updated_at"] = max(project["updated_at"], run.get("finished_at") or run["created_at"])
-    return sorted(projects.values(), key=lambda p: p["updated_at"], reverse=True)
+            if include_activity and len(recent) < 4:
+                recent.append(recent_activity(run, project))
+    index = {"projects": sorted(projects.values(), key=lambda p: p["updated_at"], reverse=True)}
+    if include_activity:
+        index["recent_runs"] = recent
+    return index

@@ -17,7 +17,7 @@ function runListButton(run, compact) {
   button.append(element("strong", summary?.name || (sourceNames[run.source] || run.source) + " 실행"),
     element("small", summary?.models || sourceNames[run.source] || run.source),
     element("time", date(run.created_at)), element("span", statusNames[run.status] || run.status, "pill " + run.status));
-  button.addEventListener("click", () => selectRun(run.run_id, true));
+  button.addEventListener("click", () => selectRun(run.run_id, {loadInput:true}));
   return button;
 }
 

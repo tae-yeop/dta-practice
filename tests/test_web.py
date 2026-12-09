@@ -84,6 +84,9 @@ def test_project_runs_and_artifacts_stay_with_their_project():
         projects = {p["id"]: p for p in client.get("/api/projects").json()["projects"]}
         assert projects[a]["description"] == "결합 분석"
         assert {key: p["run_count"] for key, p in projects.items()} == {a: 1, b: 0, "legacy": 1}
+        recent = client.get("/api/projects?view=overview").json()["recent_runs"]
+        assert {(r["id"], r["project_id"]) for r in recent} == {(run_id, a), (legacy, "legacy")}
+        assert next(r for r in recent if r["id"] == run_id)["status"] == "error"
         assert [r["run_id"] for r in client.get(f"/api/projects/{a}/runs").json()["runs"]] == [run_id]
         assert client.get(f"/api/projects/{b}/runs").json()["runs"] == []
         assert [r["run_id"] for r in client.get("/api/projects/legacy/runs").json()["runs"]] == [legacy]

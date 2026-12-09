@@ -4,32 +4,58 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>DTI Lab · 프로젝트</title>
+  <title>DTI Lab · 분석 워크벤치</title>
   <link rel="icon" href="/static/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/projects.css">
+  <link rel="stylesheet" href="/static/pipeline.css">
+  <script src="/static/method-pipelines.js" defer></script>
+  <script src="/static/implementation-map.js" defer></script>
   <script src="/static/projects.js" defer></script>
 </head>
 <body>
   <header class="mast">
     <a class="brand" href="/"><img src="/static/mark.svg" width="27" height="27" alt="">DTI Lab</a>
     <span class="workbench" lang="en">Workbench</span>
+    <button type="button" class="header-tool" id="show-models" aria-haspopup="dialog">모델 <span class="label-detail">준비 </span>상태</button>
     <a class="library" href="/static/index.html#library">예시 라이브러리 ↗</a>
   </header>
   <main>
     <section class="cover" aria-labelledby="page-title">
-      <div><h1 id="page-title">프로젝트</h1>
-        <p>연구 주제별로 분석 입력과 실행 결과를 모아 보세요.</p>
-        <button id="new-project" class="primary" type="button" aria-haspopup="dialog">＋ 새 프로젝트</button>
+      <div class="intro"><h1 id="page-title">분석 워크벤치</h1>
+        <p>화합물과 단백질의 상호작용을 예측하고 실험 근거와 비교하세요.</p>
+        <div class="entry-actions">
+          <button id="new-project" class="primary" type="button" aria-haspopup="dialog">＋ 새 프로젝트</button>
+          <a id="resume" hidden></a>
+        </div>
       </div>
-      <div class="files" aria-hidden="true"><i></i><i></i><i></i></div>
+      <section class="process" aria-labelledby="process-title">
+        <div class="section-line"><h2 id="process-title">분석 흐름</h2><button id="show-flow" type="button" aria-haspopup="dialog">전체 흐름도 ↗</button></div>
+        <ol class="steps">
+          <li><b>입력<span class="label-detail"> 프로파일</span></b><small>구조 · 실험 기록</small></li>
+          <li><b>모델<span class="label-detail"> 선택</span></b><small>목적 · 입력 조건</small></li>
+          <li><b>실행<span class="label-detail"> 추적</span></b><small>상태 · 호출 로그</small></li>
+          <li><b>결과<span class="label-detail"> 해석</span></b><small>점수 · 실험 근거</small></li>
+        </ol>
+      </section>
     </section>
-    <section class="collection" aria-labelledby="list-title">
-      <h2 id="list-title">내 프로젝트 <span id="project-count"></span></h2>
-      <p id="page-notice" role="status"></p>
-      <div id="project-list" aria-busy="true"></div>
-      <button id="retry" type="button" hidden>다시 불러오기</button>
-    </section>
-    <aside id="older" aria-label="이전 실행" hidden></aside>
+    <div class="workspace-grid">
+      <section class="collection" aria-labelledby="list-title">
+        <div class="section-line"><h2 id="list-title">내 프로젝트 <span id="project-count"></span></h2></div>
+        <p id="page-notice" role="status"></p>
+        <div id="project-list" aria-busy="true"></div>
+        <div id="first-project" class="empty-project" hidden>
+          <strong>첫 프로젝트를 준비하세요</strong>
+          <dl><dt>프로젝트 생성</dt><dd>연구 주제나 실험 이름</dd>
+            <dt>첫 분석 입력</dt><dd>화합물 SMILES와 단백질 서열, 또는 라이브러리의 예시 한 쌍</dd></dl>
+        </div>
+        <button id="retry" type="button" hidden>다시 불러오기</button>
+      </section>
+      <section id="activity" class="activity" aria-labelledby="activity-title">
+        <div class="section-line"><h2 id="activity-title">최근 실행</h2><button id="refresh-activity" type="button">새로고침</button></div>
+        <div id="recent-activity"></div>
+        <aside id="older" aria-label="이전 실행" hidden></aside>
+      </section>
+    </div>
   </main>
   <dialog id="create-dialog" aria-labelledby="create-title">
     <form id="create-project">
@@ -41,6 +67,10 @@
       <p id="create-error" role="alert"></p>
       <button id="create-submit" class="primary" type="submit">프로젝트 만들기 →</button>
     </form>
+  </dialog>
+  <dialog id="resource-dialog" aria-labelledby="resource-title">
+    <div class="dialog-head"><h2 id="resource-title"></h2><button id="close-resource" type="button" aria-label="닫기" autofocus>×</button></div>
+    <div id="resource-body"></div>
   </dialog>
   <noscript>프로젝트를 만들고 열려면 JavaScript를 켜 주세요.</noscript>
 </body>

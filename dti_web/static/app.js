@@ -642,11 +642,17 @@ function renderHistory(runs) {
   state.historySignature = signature;
   latestRuns = runs; paintRunLists(); loadRunSummaries();
 }
-async function selectRun(runId, loadInput = false) {
+async function selectRun(runId, {loadInput = false, preferResult = loadInput} = {}) {
   if ($("history-sidebar").open) $("history-sidebar").close();
   flow.revision++;
   state.selected = runId; state.signature = "";
   try {
+    if (!/^[a-f0-9]{32}$/.test(runId)) {
+      state.selected = null;
+      goToStage("results");
+      $("result-content").replaceChildren(element("p", "실행 링크를 확인해 주세요.", "stage-empty"));
+      return;
+    }
     const run = await api(`${projectRuns}/${runId}`);
     if (state.selected !== runId) return;
     if (loadInput && run.request && !isArchive) {
@@ -659,10 +665,11 @@ async function selectRun(runId, loadInput = false) {
       countInputs(); note("선택한 실행의 입력입니다. 수정하여 다시 실행할 수 있습니다.");
     }
     showRun(run);
-    goToStage(loadInput && run.result ? "results" : "execution");
+    goToStage(preferResult && run.result ? "results" : "execution");
   } catch (error) {
     if (state.selected !== runId) return;
-    if (isArchive) {
+    state.selected = null;
+    if (isArchive || preferResult) {
       goToStage("results");
       $("result-content").replaceChildren(element("p", error.message, "stage-empty"));
     } else { note(error.message, true); goToStage("models"); }
@@ -848,19 +855,24 @@ function restoreProjectInput() {
 api(projectApi).then(project => {
   $("current-project").textContent = project.name;
   document.title = project.name + " · DTI Lab";
+  if (!isArchive) {
+    try { localStorage.setItem("dti-last-project", project.id); } catch { /* Optional resume shortcut. */ }
+  }
 }).catch(() => { $("current-project").textContent = "이름을 불러오지 못했습니다"; });
 $("project-library").href = "/static/index.html" + (isArchive ? "" : "?project=" + projectId) + "#library";
 renderMethods(); convertDisclosures(); initWorkflow();
 if (!isArchive && !new URLSearchParams(location.search).has("example")) restoreProjectInput();
 countInputs(); loadExamples(); refreshHealth(); poll();
+const linkedRun = new URLSearchParams(location.search).get("run");
 if (isArchive) {
   document.body.classList.add("archive");
   $("new-run").hidden = true;
   for (const stage of ["input","models"]) document.querySelector('[data-stage="' + stage + '"]').hidden = true;
   goToStage("results", false);
   $("result-content").replaceChildren(element("p", "실행 기록에서 확인할 분석을 선택하세요.", "stage-empty"));
-  $("toggle-history").click();
+  if (!linkedRun) $("toggle-history").click();
 }
+if (linkedRun) selectRun(linkedRun, {preferResult:true});
 const tools = element("nav", undefined, "workbench-tools");
 tools.setAttribute("aria-label", "워크벤치 안내");
 document.querySelector(".bottom-row").hidden = true;

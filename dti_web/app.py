@@ -26,7 +26,7 @@ from dti_tool.profile_structures import structure_catalog
 from dti_tool.processes import process_options, request_timeout, terminate_process_tree
 from dti_tool.runs import create_run, fail_run, get_run, list_runs, read_json, run_dir
 from dti_web.examples import load_examples
-from dti_web.projects import create_project, get_project, list_projects
+from dti_web.projects import create_project, get_project, project_index
 
 STATIC = Path(__file__).parent / "static"
 
@@ -138,7 +138,7 @@ async def profile(request):
 
 async def projects(request):
     if request.method == "GET":
-        return JSONResponse({"projects": await asyncio.to_thread(list_projects)})
+        return JSONResponse(await asyncio.to_thread(project_index, request.query_params.get("view") == "overview"))
     arguments = await request_object(request)
     if isinstance(arguments, JSONResponse):
         return arguments
