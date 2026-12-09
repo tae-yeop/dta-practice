@@ -734,8 +734,10 @@ async function loadExamples() {
     if (!exampleLibrary.size) throw new Error("예시 목록이 비어 있습니다.");
     select.disabled = false;
     $("example-total").textContent = `· ${exampleLibrary.size}개`;
-    if (!flow.edited && !$("smiles").value && !$("protein").value && exampleLibrary.has("aspirin-cox2")) {
-      select.value = "aspirin-cox2"; select.dispatchEvent(new Event("change"));
+    const requested = new URLSearchParams(location.search).get("example");
+    const initial = exampleLibrary.has(requested) ? requested : "aspirin-cox2";
+    if (!flow.edited && !$("smiles").value && !$("protein").value && exampleLibrary.has(initial)) {
+      select.value = initial; select.dispatchEvent(new Event("change"));
     } else syncExampleWithInput();
     loadRunSummaries();
   } catch (error) {

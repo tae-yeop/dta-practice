@@ -168,3 +168,26 @@ body {color:var(--text)}
   .topbar .brand {gap:4px}
   .topbar .brand strong {font-size:17px}
 }
+
+/* Carry the catalogue's dark frame into the compact analysis workspace. */
+body {background:#15201e}
+.topbar .brand {color:#f5f6ee}
+.topbar .brand img {filter:brightness(0) invert(94%) sepia(21%) saturate(725%) hue-rotate(20deg)}
+.topbar .workspace,.topbar .connection,.flow-rail .rail-heading {color:#bac8be}
+.topbar .connection.online:before {background:#dcf2a2}
+.topbar .secondary-button {background:transparent;border-color:#738078;color:#eef3e9;border-radius:24px}
+.topbar .secondary-button:hover {background:#34433c}
+.flow-rail .rail-resources {border-color:#47584e}
+.flow-rail .modal-action,#stage-nav button,#stage-nav small {color:#c0cdc2}
+#stage-nav button:hover {background:#273830}
+#stage-nav button[aria-current] {background:#dce8c6;color:#17251c}
+#stage-nav button[aria-current] small {color:#3d5444}
+.step-number {color:#cdd8cd;background:transparent;border-color:#607468}
+[aria-current] .step-number {background:#263b30;border-color:#263b30;color:#fff}
+.sheet {border-color:#e7e9de;background:#fcfcf7}
+.input-panel,.output-panel,.sheet-panel,.trace-panel,.run-summary {background:#fff}
+.specimen {background:#eef2e7}
+.title-row h1 {letter-spacing:-.06em}
+@media(prefers-reduced-motion:no-preference){
+  .topbar .secondary-button,#stage-nav button {transition:background .18s ease,color .18s ease}
+}
