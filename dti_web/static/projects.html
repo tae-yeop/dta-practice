@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>DTI Lab · 프로젝트</title>
+  <link rel="icon" href="/static/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/projects.css">
+  <script src="/static/projects.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <a class="brand" href="/"><img src="/static/mark.svg" width="27" height="27" alt="">DTI Lab</a>
+    <span class="workbench" lang="en">Workbench</span>
+    <a class="library" href="/static/index.html#library">예시 라이브러리 ↗</a>
+  </header>
+  <main>
+    <section class="cover" aria-labelledby="page-title">
+      <div><h1 id="page-title">프로젝트</h1>
+        <p>연구 주제별로 분석 입력과 실행 결과를 모아 보세요.</p>
+        <button id="new-project" class="primary" type="button" aria-haspopup="dialog">＋ 새 프로젝트</button>
+      </div>
+      <div class="files" aria-hidden="true"><i></i><i></i><i></i></div>
+    </section>
+    <section class="collection" aria-labelledby="list-title">
+      <h2 id="list-title">내 프로젝트 <span id="project-count"></span></h2>
+      <p id="page-notice" role="status"></p>
+      <div id="project-list" aria-busy="true"></div>
+      <button id="retry" type="button" hidden>다시 불러오기</button>
+    </section>
+    <aside id="older" aria-label="이전 실행" hidden></aside>
+  </main>
+  <dialog id="create-dialog" aria-labelledby="create-title">
+    <form id="create-project">
+      <div class="dialog-head"><h2 id="create-title">새 프로젝트</h2><button id="dismiss" type="button" aria-label="닫기">×</button></div>
+      <label for="project-name">프로젝트 이름</label>
+      <input id="project-name" name="name" autocomplete="off" maxlength="80" required autofocus>
+      <label for="project-description">설명 <span>선택</span></label>
+      <textarea id="project-description" name="description" rows="3" maxlength="400"></textarea>
+      <p id="create-error" role="alert"></p>
+      <button id="create-submit" class="primary" type="submit">프로젝트 만들기 →</button>
+    </form>
+  </dialog>
+  <noscript>프로젝트를 만들고 열려면 JavaScript를 켜 주세요.</noscript>
+</body>
+</html>

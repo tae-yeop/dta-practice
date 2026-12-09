@@ -38,7 +38,7 @@ async function loadRunSummaries() {
       if (index >= 3 && !$("history-sidebar").open) break;
       if (recentSummaries.has(run.run_id)) continue;
       try {
-        const record = await api("/api/runs/" + run.run_id);
+        const record = await api(projectRuns + "/" + run.run_id);
         const models = record.result?.results?.map(item => item.requested_model || item.model?.model)
           ?? requestedModelNames(record);
         const labels = models.filter(Boolean).map(model => modelMethods[model]?.name || model);
@@ -231,6 +231,10 @@ function changedPair(immediate = false, keepRun = false) {
   if (!keepRun) clearRunView();
   updateProfileStatus(""); renderSpecimen(); renderDraftProfile(); renderPlan();
   const pair = draftPair();
+  try {
+    if (pair.smiles || pair.protein_sequence) localStorage.setItem(draftKey, JSON.stringify(pair));
+    else localStorage.removeItem(draftKey);
+  } catch { /* Analysis can proceed without browser storage. */ }
   if (pair.smiles.trim() && pair.protein_sequence.trim()) {
     if (immediate) loadDraftProfile();
     else flow.timer = setTimeout(loadDraftProfile, 550);

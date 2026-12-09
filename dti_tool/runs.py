@@ -53,7 +53,7 @@ def append_event(run_id, event, component, message, **details):
         handle.flush()
 
 
-def create_run(arguments, source="cli", use_skill=False, plan=None, *, final_task=None):
+def create_run(arguments, source="cli", use_skill=False, plan=None, *, final_task=None, project_id=None):
     if source not in SOURCES:
         raise ValueError("Unknown request source.")
     if final_task and plan is not None:
@@ -70,6 +70,8 @@ def create_run(arguments, source="cli", use_skill=False, plan=None, *, final_tas
                      selected_models=plan["selected_models"], budget_seconds=plan["budget_seconds"])
     metadata = {"run_id": run_id, "source": source, "status": "queued",
                 "created_at": now(), "finished_at": None, "use_skill": use_skill}
+    if project_id is not None:
+        metadata["project_id"] = project_id
     if final_task is not None:
         metadata["final_task"] = final_task
     write_json(folder / "run.json", metadata)
@@ -182,11 +184,13 @@ def run_prediction(arguments, source="cli", use_skill=False):
     return execute_run(create_run(arguments, source, use_skill)["run_id"])
 
 
-def list_runs(limit=30):
+def list_runs(limit=30, *, project_id=None):
     records = []
     for path in runs_root().glob("*/run.json"):
         try:
-            records.append(read_json(path))
+            record = read_json(path)
+            if project_id is None or record.get("project_id", "legacy") == project_id:
+                records.append(record)
         except (OSError, ValueError):
             continue
     return sorted(records, key=lambda row: row["created_at"], reverse=True)[:limit]

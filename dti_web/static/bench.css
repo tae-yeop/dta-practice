@@ -19,12 +19,17 @@ button:focus-visible,a:focus-visible,select:focus-visible,textarea:focus-visible
 .brand strong {font-size:22px;letter-spacing:-1.2px}.brand img {width:27px;height:27px}
 .workspace {display:inline;color:#59665f;font:23px/1 Instrument,Georgia,serif;border-left:1px solid var(--control);padding-left:15px}
 .connection {margin-left:auto;font-size:12px}
+.project-path {display:flex;align-items:center;gap:8px;padding-left:14px;border-left:1px solid var(--control);min-width:0;font-size:14px}
+.project-path a {color:var(--muted);white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
+.project-path strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topbar>.connection,.topbar>.secondary-button {flex:none}
 .secondary-button {display:inline-flex;align-items:center;justify-content:center;min-height:33px;padding:5px 12px;border:1px solid var(--control);border-radius:6px;background:var(--surface);color:var(--text);font-size:13px;font-weight:550}
 .secondary-button:hover,.profile-control:hover {background:var(--raised)}
 .topbar .secondary-button {border:0;background:transparent;padding:5px 3px}
 .topbar .secondary-button:hover,.rail-resources a:hover {text-decoration:underline;text-underline-offset:4px}
 .pipeline-bar {border-block:1px solid var(--border)}
 #stage-nav {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(8px,1.8vw,30px)}
+.archive #stage-nav {grid-template-columns:repeat(2,minmax(0,1fr))}
 #stage-nav button {position:relative;text-align:left;display:flex;align-items:center;gap:10px;min-height:51px;padding:4px 0;color:var(--muted);background:transparent}
 #stage-nav button::after {content:"";position:absolute;bottom:-1px;left:0;right:0;height:2px;background:#264f41;transform:scaleX(0);transform-origin:left;transition:transform .3s var(--ease)}
 #stage-nav button[aria-current] {color:var(--text)}#stage-nav button[aria-current]::after {transform:scaleX(1)}
@@ -169,6 +174,8 @@ button:focus-visible,a:focus-visible,select:focus-visible,textarea:focus-visible
   .title-row {padding-block:13px}.rail-resources .workbench-tools {gap:10px}
 }
 @media(max-width:520px){
+  .topbar {flex-wrap:wrap;height:auto;padding-block:7px;row-gap:3px}
+  .project-path {width:100%;order:1;padding:4px 0 0;border:0;font-size:13px}
   .workspace {display:none}.brand strong {font-size:20px}.brand img {width:23px;height:23px}
   .connection {font-size:10px}.topbar .secondary-button {font-size:12px}
   #stage-nav {gap:5px}#stage-nav button {gap:6px;min-height:44px}#stage-nav strong {font-size:13px;white-space:nowrap}

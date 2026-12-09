@@ -194,7 +194,7 @@ function complexPanel(url) {
 function showRunComplex(runId) {
   openModal("예측 복합체", []);
   $("info-modal").classList.add("profile-modal");
-  $("modal-body").append(complexPanel("/api/runs/" + runId + "/complex.cif"));
+  $("modal-body").append(complexPanel(projectRuns + "/" + runId + "/complex.cif"));
 }
 
 function evidencePanel(profile) {

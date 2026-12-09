@@ -50,12 +50,48 @@ def test_web_runs_real_tool_and_downloads_failure_trace(tmp_path, monkeypatch):
         assert client.get(f"/api/runs/{run_id}/download/..%2F..%2FREADME.md").status_code == 404
 
 
-def test_root_opens_the_analysis_workbench():
+def test_root_and_old_workbench_bookmark_open_projects():
     with TestClient(create_app()) as client:
         root = client.get("/")
         assert root.status_code == 200
-        assert 'id="prediction-form"' in root.text
+        assert 'id="create-project"' in root.text
+        assert 'id="prediction-form"' not in root.text
         assert root.content == client.get("/static/workbench.html").content
+        assert client.get("/api/projects").json() == {"projects": []}
+        assert client.get("/projects/missing", follow_redirects=False).status_code == 303
+
+
+def test_project_runs_and_artifacts_stay_with_their_project():
+    with TestClient(create_app()) as client:
+        for name in (" ", None, "a" * 81):
+            assert client.post("/api/projects", json={"name": name}).status_code == 400
+        created = client.post("/api/projects", json={"name": "  연구 A ", "description": "결합 분석"})
+        assert created.status_code == 201
+        a = created.json()["id"]
+        b = client.post("/api/projects", json={"name": "연구 B"}).json()["id"]
+        assert client.get(f"/api/projects/{a}").json()["name"] == "연구 A"
+        assert 'id="prediction-form"' in client.get(f"/projects/{a}").text
+        assert client.post("/api/projects/missing/runs", json={}).status_code == 404
+        assert client.get("/api/projects/missing/runs").status_code == 404
+        # A terminal validation error exercises the actual worker without requiring a checkpoint.
+        submitted = client.post(f"/api/projects/{a}/runs", json={"unexpected": True})
+        assert submitted.status_code == 202
+        run_id = submitted.json()["run_id"]
+        assert wait_result(client, run_id)["project_id"] == a
+        legacy = create_run(PAIR, source="cli")["run_id"]
+
+    with TestClient(create_app()) as client:
+        projects = {p["id"]: p for p in client.get("/api/projects").json()["projects"]}
+        assert projects[a]["description"] == "결합 분석"
+        assert {key: p["run_count"] for key, p in projects.items()} == {a: 1, b: 0, "legacy": 1}
+        assert [r["run_id"] for r in client.get(f"/api/projects/{a}/runs").json()["runs"]] == [run_id]
+        assert client.get(f"/api/projects/{b}/runs").json()["runs"] == []
+        assert [r["run_id"] for r in client.get("/api/projects/legacy/runs").json()["runs"]] == [legacy]
+        assert client.post("/api/projects/legacy/runs", json=PAIR).status_code == 409
+        assert client.get(f"/api/projects/{a}/runs/{run_id}/download/result").json()["status"] == "error"
+        for suffix in ("", "/download/result", "/download/events", "/complex.cif"):
+            assert client.get(f"/api/projects/{b}/runs/{run_id}{suffix}").status_code == 404
+        assert client.get(f"/api/projects/{a}/runs/{legacy}").status_code == 404
 
 
 def test_agent_skill_run_appears_in_web_and_cannot_execute_twice(tmp_path, monkeypatch):

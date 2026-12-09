@@ -14,7 +14,7 @@ from uuid import uuid4
 from starlette.applications import Starlette
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from starlette.responses import FileResponse, JSONResponse
+from starlette.responses import FileResponse, JSONResponse, RedirectResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
@@ -24,8 +24,9 @@ from dti_tool.profiler import execute_profile
 from dti_tool.router import execute_route
 from dti_tool.profile_structures import structure_catalog
 from dti_tool.processes import process_options, request_timeout, terminate_process_tree
-from dti_tool.runs import create_run, fail_run, get_run, list_runs, run_dir
+from dti_tool.runs import create_run, fail_run, get_run, list_runs, read_json, run_dir
 from dti_web.examples import load_examples
+from dti_web.projects import create_project, get_project, list_projects
 
 STATIC = Path(__file__).parent / "static"
 
@@ -89,6 +90,14 @@ class LocalRequests(BaseHTTPMiddleware):
 
 
 async def index(request):
+    return FileResponse(STATIC / "projects.html")
+
+
+async def workbench(request):
+    try:
+        await asyncio.to_thread(get_project, request.path_params["project_id"])
+    except FileNotFoundError:
+        return RedirectResponse("/?missing=1", status_code=303)
     return FileResponse(STATIC / "workbench.html")
 
 
@@ -127,6 +136,27 @@ async def profile(request):
     return response
 
 
+async def projects(request):
+    if request.method == "GET":
+        return JSONResponse({"projects": await asyncio.to_thread(list_projects)})
+    arguments = await request_object(request)
+    if isinstance(arguments, JSONResponse):
+        return arguments
+    try:
+        project = await asyncio.to_thread(create_project, arguments.get("name"), arguments.get("description", ""))
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return JSONResponse(project, status_code=201)
+
+
+async def project_detail(request):
+    try:
+        record = await asyncio.to_thread(get_project, request.path_params["project_id"])
+    except FileNotFoundError:
+        return JSONResponse({"error": "프로젝트를 찾을 수 없습니다."}, status_code=404)
+    return JSONResponse(record)
+
+
 def remember(cache, value):
     token = uuid4().hex
     cache[token] = value
@@ -150,8 +180,17 @@ async def model_route(request):
 
 
 async def history(request):
+    project_id = request.path_params.get("project_id")
+    if project_id == "legacy" and request.method == "POST":
+        return JSONResponse({"error": "새 실행을 저장할 프로젝트를 선택하세요."}, status_code=409)
+    if project_id is not None:
+        try:
+            await asyncio.to_thread(get_project, project_id)
+        except FileNotFoundError:
+            return JSONResponse({"error": "프로젝트를 찾을 수 없습니다."}, status_code=404)
     if request.method == "GET":
-        return JSONResponse({"runs": await asyncio.to_thread(list_runs)})
+        limit = None if project_id else 30
+        return JSONResponse({"runs": await asyncio.to_thread(list_runs, limit, project_id=project_id)})
     if len(request.app.state.tasks) >= 8:
         return JSONResponse({"error": "실행 대기열이 가득 찼습니다. 잠시 후 다시 시도하세요."}, status_code=429)
     arguments = await request_object(request)
@@ -165,7 +204,7 @@ async def history(request):
                 or models != saved[1]["selected_models"]):
             return JSONResponse({"error": "입력과 추천 계획을 다시 확인하세요."}, status_code=409)
         plan = saved[1]
-    metadata = await asyncio.to_thread(create_run, arguments, "web", True, plan)
+    metadata = await asyncio.to_thread(create_run, arguments, "web", True, plan, project_id=project_id)
     task = asyncio.create_task(run_worker(metadata["run_id"], request.app.state.semaphore))
     request.app.state.tasks.add(task)
     task.add_done_callback(request.app.state.tasks.discard)
@@ -247,9 +286,30 @@ async def predicted_complex(request):
     return FileResponse(path, media_type="chemical/x-cif", filename="boltz2-complex.cif")
 
 
+def project_resource(handler):
+    async def scoped(request):
+        try:
+            path = run_dir(request.path_params["run_id"]) / "run.json"
+            metadata = await asyncio.to_thread(read_json, path)
+        except (OSError, ValueError):
+            metadata = {}
+        if not metadata or metadata.get("project_id", "legacy") != request.path_params["project_id"]:
+            return JSONResponse({"error": "이 프로젝트의 실행 기록을 찾을 수 없습니다."}, status_code=404)
+        return await handler(request)
+    return scoped
+
+
 def create_app():
     app = Starlette(lifespan=lifespan, routes=[
-        Route("/", index), Route("/api/status", health), Route("/api/examples", examples),
+        Route("/", index), Route("/static/workbench.html", index),
+        Route("/projects/{project_id}", workbench),
+        Route("/api/projects", projects, methods=["GET", "POST"]),
+        Route("/api/projects/{project_id}", project_detail),
+        Route("/api/projects/{project_id}/runs", history, methods=["GET", "POST"]),
+        Route("/api/projects/{project_id}/runs/{run_id}", project_resource(detail)),
+        Route("/api/projects/{project_id}/runs/{run_id}/download/{kind}", project_resource(download)),
+        Route("/api/projects/{project_id}/runs/{run_id}/complex.cif", project_resource(predicted_complex)),
+        Route("/api/status", health), Route("/api/examples", examples),
         Route("/api/profile", profile, methods=["POST"]),
         Route("/api/route", model_route, methods=["POST"]),
         Route("/api/structures/{pdb}.cif", reference_structure),

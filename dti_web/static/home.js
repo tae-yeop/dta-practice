@@ -1,8 +1,12 @@
 "use strict";
 
-if (/^#method-[a-z0-9-]+$/i.test(location.hash)) {
-  location.replace("/static/workbench.html" + location.hash);
+const currentProject = new URLSearchParams(location.search).get("project");
+const destination = /^(?:[0-9a-f]{32}|legacy)$/.test(currentProject) ? "/projects/" + currentProject : "/";
+for (const anchor of document.querySelectorAll('a[href^="/static/workbench.html"]')) {
+  const link = new URL(anchor.href);
+  anchor.href = destination + link.search + link.hash;
 }
+if (/^#method-[a-z0-9-]+$/i.test(location.hash)) location.replace(destination + location.hash);
 try {
   if (sessionStorage.getItem("dti-home-seen")) document.documentElement.classList.add("returning");
   sessionStorage.setItem("dti-home-seen", "1");

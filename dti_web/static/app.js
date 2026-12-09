@@ -1,6 +1,11 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
+const projectId = location.pathname.split("/")[2];
+const isArchive = projectId === "legacy";
+const projectApi = "/api/projects/" + encodeURIComponent(projectId);
+const projectRuns = projectApi + "/runs";
+const draftKey = "dti-project-input:" + projectId;
 const state = {selected: null, submitted: null, busy: false, polling: false, signature: "", historySignature: ""};
 const exampleLibrary = new Map();
 const modelCatalog = new Map();
@@ -407,6 +412,7 @@ function renderModelChoices() {
     row.append(checkbox, text); list.append(row);
   }
   if (!modelCatalog.size) list.append(element("p", "사용 가능한 모델 목록이 없습니다.", "field-hint"));
+  $("submit").disabled = state.busy || !modelCatalog.size;
   countInputs(); renderPlan();
 }
 function note(message, error = false) {
@@ -415,13 +421,13 @@ function note(message, error = false) {
 }
 function setBusy(busy) {
   state.busy = busy;
-  $("submit").disabled = busy;
+  $("submit").disabled = busy || !modelCatalog.size;
   $("submit").replaceChildren(document.createTextNode(busy ? "예측 실행 중" : "예측 실행"), element("span", busy ? "…" : "↗"));
 }
 function setDownload(id, run, kind, enabled) {
   const link = $(id);
   link.hidden = !enabled;
-  if (enabled) link.href = `/api/runs/${run.run_id}/download/${kind}`;
+  if (enabled) link.href = `${projectRuns}/${run.run_id}/download/${kind}`;
   else link.removeAttribute("href");
 }
 function renderModelResult(result, runId) {
@@ -493,7 +499,7 @@ function renderModelResult(result, runId) {
   }
   if (result.artifacts?.docked_poses && ["Vina","GNINA"].includes(model)) {
     const link = element("a", "도킹 자세 다운로드 · " + prediction.poses.length + "개", "method-link");
-    link.href = "/api/runs/" + runId + "/download/" + model.toLowerCase() + "-poses";
+    link.href = projectRuns + "/" + runId + "/download/" + model.toLowerCase() + "-poses";
     box.append(link);
   }
   return box;
@@ -528,7 +534,7 @@ function harmonizedAction(report, runId) {
     " / 로컬 " + (lookup[report.assay_lookup.local] || report.assay_lookup.local)));
   if (runId) {
     const download = element("a","정리된 근거 JSON 저장","method-link");
-    download.href = "/api/runs/" + runId + "/download/harmonized";
+    download.href = projectRuns + "/" + runId + "/download/harmonized";
     panel.append(download);
   }
   return modalAction(runId ? "실험·예측 근거 비교" : "실험 근거 상세", [panel]);
@@ -594,13 +600,13 @@ function showRun(run) {
     const saved = element("button", "저장된 입력 프로파일", "modal-action");
     saved.type = "button"; saved.setAttribute("aria-haspopup", "dialog");
     const hasComplex = (result?.results || [result]).some(item => item?.artifacts?.complex_cif);
-    saved.addEventListener("click", () => showProfile("/api/runs/" + run.run_id + "/download/profile", undefined,
-      hasComplex ? "/api/runs/" + run.run_id + "/complex.cif" : null));
+    saved.addEventListener("click", () => showProfile(projectRuns + "/" + run.run_id + "/download/profile", undefined,
+      hasComplex ? projectRuns + "/" + run.run_id + "/complex.cif" : null));
     sources.append(saved);
   }
   setDownload("download-result", run, "result", Boolean(result));
   if (run.events.some(e => e.event === "route.selected")) {
-    sources.append(profileLink("모델 선택 근거 JSON", "/api/runs/" + run.run_id + "/download/route", "routing.json"));
+    sources.append(profileLink("모델 선택 근거 JSON", projectRuns + "/" + run.run_id + "/download/route", "routing.json"));
   }
   setDownload("download-events", run, "events", true);
   renderTraceSummary(run);
@@ -641,9 +647,9 @@ async function selectRun(runId, loadInput = false) {
   flow.revision++;
   state.selected = runId; state.signature = "";
   try {
-    const run = await api(`/api/runs/${runId}`);
+    const run = await api(`${projectRuns}/${runId}`);
     if (state.selected !== runId) return;
-    if (loadInput && run.request) {
+    if (loadInput && run.request && !isArchive) {
       $("smiles").value = run.request.smiles || "";
       $("protein").value = run.request.protein_sequence || "";
       syncExampleWithInput();
@@ -655,7 +661,11 @@ async function selectRun(runId, loadInput = false) {
     showRun(run);
     goToStage(loadInput && run.result ? "results" : "execution");
   } catch (error) {
-    if (state.selected === runId) { note(error.message, true); goToStage("models"); }
+    if (state.selected !== runId) return;
+    if (isArchive) {
+      goToStage("results");
+      $("result-content").replaceChildren(element("p", error.message, "stage-empty"));
+    } else { note(error.message, true); goToStage("models"); }
   }
 }
 async function refreshHealth() {
@@ -686,12 +696,12 @@ async function poll() {
   if (state.polling) return;
   state.polling = true;
   try {
-    const {runs} = await api("/api/runs");
+    const {runs} = await api(projectRuns);
     $("connection").textContent = "로컬 연결됨"; $("connection").className = "connection online";
     renderHistory(runs);
     const selected = state.selected;
     if (selected && (flow.run?.run_id !== selected || !flow.run?.result)) {
-      const run = await api(`/api/runs/${selected}`);
+      const run = await api(`${projectRuns}/${selected}`);
       if (state.selected === selected) showRun(run);
     }
     if (state.submitted) {
@@ -750,9 +760,10 @@ async function loadExamples() {
     select.disabled = false;
     $("example-total").textContent = `· ${exampleLibrary.size}개`;
     const requested = new URLSearchParams(location.search).get("example");
-    const initial = exampleLibrary.has(requested) ? requested : "aspirin-cox2";
-    if (!flow.edited && !$("smiles").value && !$("protein").value && exampleLibrary.has(initial)) {
-      select.value = initial; select.dispatchEvent(new Event("change"));
+    if (!isArchive && !flow.edited && exampleLibrary.has(requested)) {
+      select.value = requested; select.dispatchEvent(new Event("change"));
+      const url = new URL(location.href);
+      url.searchParams.delete("example"); history.replaceState(null, "", url);
     } else syncExampleWithInput();
     loadRunSummaries();
   } catch (error) {
@@ -791,7 +802,7 @@ $("prediction-form").addEventListener("submit", async (event) => {
     const selection = models.length === 1 ? {model: models[0]} : {models};
     const headers = {"Content-Type":"application/json"};
     if ($("route-purpose").value && flow.routeToken) headers["X-Route-Token"] = flow.routeToken;
-    const run = await api("/api/runs", {method: "POST", headers, body: JSON.stringify({smiles, protein_sequence, device: $("device-selection").value, ...selection})});
+    const run = await api(projectRuns, {method: "POST", headers, body: JSON.stringify({smiles, protein_sequence, device: $("device-selection").value, ...selection})});
     state.submitted = run.run_id;
     if (revision !== flow.revision) { await poll(); return; }
     await selectRun(run.run_id); await poll();
@@ -825,7 +836,31 @@ new MutationObserver(() => {
   convertDisclosures();
   document.body.classList.toggle("modal-open", $("info-modal").open);
 }).observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ["open"]});
-renderMethods(); convertDisclosures(); initWorkflow(); countInputs(); loadExamples(); refreshHealth(); poll();
+function restoreProjectInput() {
+  try {
+    const draft = JSON.parse(localStorage.getItem(draftKey));
+    if (!draft || typeof draft.smiles !== "string" || typeof draft.protein_sequence !== "string") return;
+    $("smiles").value = draft.smiles; $("protein").value = draft.protein_sequence;
+    changedPair();
+  } catch { /* Draft storage may be unavailable in this browser. */ }
+}
+
+api(projectApi).then(project => {
+  $("current-project").textContent = project.name;
+  document.title = project.name + " · DTI Lab";
+}).catch(() => { $("current-project").textContent = "이름을 불러오지 못했습니다"; });
+$("project-library").href = "/static/index.html" + (isArchive ? "" : "?project=" + projectId) + "#library";
+renderMethods(); convertDisclosures(); initWorkflow();
+if (!isArchive && !new URLSearchParams(location.search).has("example")) restoreProjectInput();
+countInputs(); loadExamples(); refreshHealth(); poll();
+if (isArchive) {
+  document.body.classList.add("archive");
+  $("new-run").hidden = true;
+  for (const stage of ["input","models"]) document.querySelector('[data-stage="' + stage + '"]').hidden = true;
+  goToStage("results", false);
+  $("result-content").replaceChildren(element("p", "실행 기록에서 확인할 분석을 선택하세요.", "stage-empty"));
+  $("toggle-history").click();
+}
 const tools = element("nav", undefined, "workbench-tools");
 tools.setAttribute("aria-label", "워크벤치 안내");
 document.querySelector(".bottom-row").hidden = true;
