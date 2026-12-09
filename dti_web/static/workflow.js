@@ -1,7 +1,6 @@
 "use strict";
 
 const flow = {stage: "input", pairKey: "", profile: null, request: null, timer: null, view: "protein", run: null, edited: false, revision: 0};
-let draftProfileTab = "protein";
 const stageCopy = {
   input: ["입력 프로파일", "분자 구조와 표적 서열을 확인하세요."],
   models: ["모델 선택", "예측하려는 값과 입력 조건을 보고 실행 순서를 확인하세요."],
@@ -16,7 +15,7 @@ function runListButton(run, compact) {
   const button = element("button", undefined, compact ? "recent-run" : "history-item");
   button.type = "button"; button.setAttribute("aria-pressed", String(run.run_id === state.selected));
   button.append(element("strong", summary?.name || (sourceNames[run.source] || run.source) + " 실행"),
-    element("small", summary?.models ? "모델 " + summary.models + "개" : sourceNames[run.source] || run.source),
+    element("small", summary?.models || sourceNames[run.source] || run.source),
     element("time", date(run.created_at)), element("span", statusNames[run.status] || run.status, "pill " + run.status));
   button.addEventListener("click", () => selectRun(run.run_id, true));
   return button;
@@ -40,7 +39,10 @@ async function loadRunSummaries() {
       if (recentSummaries.has(run.run_id)) continue;
       try {
         const record = await api("/api/runs/" + run.run_id);
-        recentSummaries.set(run.run_id, {name: runLabel(record), models: requestedModelNames(record).length});
+        const models = record.result?.results?.map(item => item.requested_model || item.model?.model)
+          ?? requestedModelNames(record);
+        const labels = models.filter(Boolean).map(model => modelMethods[model]?.name || model);
+        recentSummaries.set(run.run_id, {name: runLabel(record), models: labels.join(" · ") || "근거 조회"});
       } catch { continue; }
     }
     paintRunLists();
@@ -68,13 +70,29 @@ function goToStage(stage, focus = true) {
   for (const pane of document.querySelectorAll("[data-pane]")) pane.hidden = pane.dataset.pane !== stage;
   if (wasInput !== (stage === "input")) renderDraftProfile();
   updateStageNav();
-  [$("stage-title").textContent, $("stage-description").textContent] = stageCopy[stage];
-  if (flow.run && ["execution", "results"].includes(stage)) $("stage-description").textContent = runLabel(flow.run) + " · " + date(flow.run.created_at);
+  renderStageHeading();
   if (stage === "models") renderPlan();
   if (focus) {
     $("stage-title").focus({preventScroll: true});
     window.scrollTo(0, 0);
   }
+}
+
+function targetLabel(name) {
+  const [gene, alias] = (name || "").split(" / ");
+  return alias && alias.length <= 12 ? alias : gene;
+}
+
+function renderStageHeading() {
+  const stage = flow.stage;
+  const pair = exampleLibrary.get($("example-select").value);
+  const title = $("stage-title");
+  title.classList.toggle("pair-title", Boolean(pair && stage === "input"));
+  title.textContent = stage === "input" && pair
+    ? pair.compound.name + " × " + targetLabel(pair.target.name) : stageCopy[stage][0];
+  $("stage-description").textContent = flow.run && ["execution", "results"].includes(stage)
+    ? runLabel(flow.run) + " · " + date(flow.run.created_at)
+    : stageCopy[stage][1];
 }
 
 function draftPair() {
@@ -84,11 +102,13 @@ function draftPair() {
 function renderSpecimen() {
   const body = $("preview-body"), profile = flow.profile;
   body.replaceChildren();
+  renderStageHeading();
+  body.closest(".specimen").classList.toggle("compound-view", flow.view === "compound");
   $("view-protein").setAttribute("aria-pressed", String(flow.view === "protein"));
   $("view-drug").setAttribute("aria-pressed", String(flow.view === "compound"));
   const ref = profile?.protein?.reference_structures?.records?.[0];
   if (!profile) {
-    body.append(element("p", flow.request ? "입력 정보를 확인하고 있습니다…" : "화합물과 서열을 입력하거나 예시를 선택하세요.", "specimen-empty"));
+    body.append(element("p", flow.request ? "구조를 확인하는 중…" : "분자와 서열을 입력하면 구조가 표시됩니다.", "specimen-empty"));
     return;
   }
   const showProtein = flow.view === "protein";
@@ -109,15 +129,33 @@ function renderSpecimen() {
     picture.append(img);
   } else picture.append(element("p", entity ? "연결된 구조 미리보기가 없습니다." : "입력 형식을 확인하세요."));
   const meta = element("div", undefined, "specimen-meta");
-  meta.append(element("strong", label));
-  if (entity) meta.append(element("span", showProtein
-    ? [match?.organism, match?.accession, entity.length + " aa"].filter(Boolean).join(" · ")
-    : [entity.formula, entity.molecular_weight_da.toFixed(2) + " Da"].join(" · ")));
+  meta.append(element("strong", showProtein ? targetLabel(label) : label));
+  const identity = showProtein ? [match?.organism, match?.accession].filter(Boolean).join(" · ")
+    : match?.cid ? "PubChem CID " + match.cid : "";
+  if (identity) meta.append(element("span", identity));
+  if (entity) {
+    const detail = profileButton("구조 상세 ↗", () => openProfileSnapshot(profile, null, flow.view));
+    detail.setAttribute("aria-haspopup", "dialog");
+    meta.append(detail);
+  }
+  const facts = element("dl", undefined, "specimen-readings");
+  const entries = showProtein ? [
+    ["서열 길이", entity?.length, "aa"], ["구조 해상도", ref?.resolution_angstrom, "Å"],
+    ["서열 커버리지", ref?.coverage != null ? Math.round(ref.coverage * 100) : null, "%"]
+  ] : [
+    ["분자식", entity?.formula, ""], ["분자량", entity?.molecular_weight_da?.toFixed(2), "Da"],
+    ["중원자", entity?.heavy_atoms, "개"]
+  ];
+  for (const [key, value, unit] of entries) {
+    const cell = element("div"), reading = element("dd", value == null ? "—" : String(value));
+    if (unit && value != null) reading.append(element("small", unit));
+    cell.append(element("dt", key), reading); facts.append(cell);
+  }
   if (showProtein && ref) {
-    const source = element("a", "PDB " + ref.pdb_id + " · " + ref.resolution_angstrom + " Å", "specimen-source");
+    const source = element("a", "PDB " + ref.pdb_id + " ↗", "specimen-source");
     source.href = ref.source_url; source.target = "_blank"; source.rel = "noopener noreferrer"; picture.append(source);
   }
-  body.append(picture, meta);
+  body.append(meta, picture, facts);
 }
 
 function updateProfileStatus(message, isError = false) {
@@ -148,7 +186,7 @@ function loadDraftProfile(refresh = false) {
     response => { request.token = response.headers.get("X-Profile-Token"); }).then(profile => {
     if (flow.request !== request) return null;
     flow.pairKey = key; flow.profile = profile; flow.profileToken = request.token;
-    if (refresh) { draftProfileTab = "evidence"; $("evidence-notice").textContent = ""; }
+    if (refresh) $("evidence-notice").textContent = "조회 결과는 모델·실험 근거에서 확인할 수 있습니다.";
     const invalid = profile.status !== "success";
     const matches = Object.values(profile.models || {});
     updateProfileStatus(invalid ? fixes[profile.error?.code]?.[0] || profile.error?.message || "입력을 확인하세요."
@@ -289,9 +327,11 @@ async function updateRouting() {
     else {
       const lookup = route.action === "lookup_evidence";
       const button = element("button", lookup ? "공개 DB 근거 조회" : "입력 근거 보기", "secondary-button"); button.type = "button";
-      button.addEventListener("click", () => {
-        draftProfileTab = "evidence"; goToStage("input"); $("preview-profile").scrollIntoView({block:"start"});
-        if (lookup) loadDraftProfile(true);
+      button.addEventListener("click", async () => {
+        goToStage("input");
+        const profile = lookup ? await loadDraftProfile(true) : flow.profile;
+        if (profile && profile === flow.profile && flow.stage === "input" && !document.querySelector("dialog[open]"))
+          openProfileSnapshot(profile, null, "evidence");
       }); root.append(button);
     }
   } catch (error) { if (!controller.signal.aborted) root.textContent = "추천 계획 조회 실패 · " + error.message; }
@@ -332,28 +372,30 @@ function renderDraftProfile() {
   const profile = flow.stage === "input" && flow.profile;
   $("refresh-public-evidence").disabled = !profile?.pair_id || !!flow.request;
   $("preview-profile").hidden = !profile;
-  body.replaceChildren();
   if (!profile) return;
   link.href = profileJsonUrl(profile);
-  renderInputProfile(body, profile, {selectedView: draftProfileTab, onSelect(view) {
-    draftProfileTab = view;
-    if ((view === "compound" || view === "protein") && view !== flow.view) {
-      flow.view = view; renderSpecimen();
-    }
-  }});
+  for (const button of body.querySelectorAll("[data-profile-view]")) {
+    const view = button.dataset.profileView;
+    button.disabled = view === "evidence" ? !Object.keys(profile.models || {}).length : !profile[view];
+  }
 }
 
-function openProfileSnapshot(profile, complexUrl) {
+function openProfileSnapshot(profile, complexUrl, selectedView = "compound") {
   openModal("입력 프로파일", []);
   $("info-modal").classList.add("profile-modal");
   const url = profileJsonUrl(profile);
   const link = profileLink("전체 프로파일 JSON 저장", url, "input-profile.json");
   $("info-modal").addEventListener("close", () => URL.revokeObjectURL(url), {once:true});
-  renderInputProfile($("modal-body"), profile, {complexUrl});
+  renderInputProfile($("modal-body"), profile, {complexUrl, selectedView});
   $("modal-body").append(link);
 }
 
 function initWorkflow() {
+  for (const button of $("draft-profile").querySelectorAll("[data-profile-view]")) {
+    button.addEventListener("click", () => {
+      if (flow.profile) openProfileSnapshot(flow.profile, null, button.dataset.profileView);
+    });
+  }
   $("refresh-public-evidence").addEventListener("click", () => loadDraftProfile(true));
   for (const id of ["route-purpose", "route-budget", "route-endpoint"]) $(id).addEventListener("change", updateRouting);
   for (const button of document.querySelectorAll("#stage-nav button")) {
@@ -361,9 +403,8 @@ function initWorkflow() {
   }
   for (const [id, view] of [["view-drug", "compound"], ["view-protein", "protein"]]) {
     $(id).addEventListener("click", () => {
-      flow.view = draftProfileTab = view;
+      flow.view = view;
       renderSpecimen();
-      $("draft-profile").querySelector(`[data-view="${view}"]:not([aria-selected="true"])`)?.click();
     });
   }
   $("next-models").addEventListener("click", async () => {

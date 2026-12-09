@@ -546,8 +546,13 @@ function showRun(run) {
   badge.textContent = statusNames[run.status] || run.status;
   badge.className = `pill ${run.status}`;
   $("run-meta").textContent = `${runLabel(run)} · ${date(run.created_at)} · ${sourceNames[run.source] || run.source}`;
-  const body = $("result-content");
-  body.replaceChildren();
+  const output = $("result-content");
+  const columns = element("div", undefined, "findings");
+  const body = element("div", undefined, "model-findings");
+  const sources = element("section", undefined, "source-findings");
+  sources.append(element("h3", "근거와 원본"));
+  columns.append(body, sources);
+  output.replaceChildren(columns);
   const result = run.result;
   if (!result) {
     const box = element("div", undefined, "pending-result");
@@ -555,10 +560,14 @@ function showRun(run) {
     box.append(element("h3", run.status === "queued" ? "실행을 기다리고 있습니다." : "선택한 모델을 실행하고 있습니다."), element("p", "구조·단백질 임베딩 계산은 수 분 이상 걸릴 수 있습니다. 결과가 준비되면 자동으로 표시됩니다."), clock);
     body.append(box);
   } else if (Array.isArray(result.results)) {
-    body.append(element("p", `${result.summary.succeeded}개 성공 · ${result.summary.failed}개 실패`, "comparison-summary"));
+    const succeeded = result.results.filter(item => item.status === "success").length;
+    body.append(element("p", result.results.length
+      ? `${succeeded}개 성공 · ${result.results.filter(item => item.status === "error").length}개 실패`
+      : "실행된 모델이 없습니다.", "comparison-summary"));
     const grid = element("div", undefined, "result-grid");
     for (const item of result.results) grid.append(renderModelResult(item, run.run_id));
-    body.append(grid, element("p", "각 점수는 해당 모델의 척도로 표시됩니다. 예측 구간은 미보정 상태입니다.", "result-warning"));
+    if (result.results.length)
+      body.append(grid, element("p", "각 점수는 해당 모델의 척도로 표시됩니다. 예측 구간은 미보정 상태입니다.", "result-warning"));
   } else if (result.status === "error") {
     const code = result.error.code;
     const [title, resolution] = fixes[code] || ["예측을 완료하지 못했습니다.", "입력과 실행 환경을 확인한 뒤 다시 실행해 주세요."];
@@ -568,24 +577,30 @@ function showRun(run) {
   } else {
     body.append(renderModelResult(result, run.run_id), element("p", "모델 예측값 · 예측 구간 미보정", "result-warning"));
   }
-  if (result?.harmonized) body.append(harmonizedAction(result.harmonized, run.run_id));
+  if (result?.harmonized) {
+    const rows = result.harmonized.rows || [];
+    sources.append(profileFacts([
+      ["모델 예측값", rows.filter(row => row.kind === "prediction").length + "건"],
+      ["실험 기록", rows.filter(row => row.kind === "measurement").length + "건"]
+    ]), harmonizedAction(result.harmonized, run.run_id));
+  }
   const inputs = element("details", undefined, "input-receipt");
   inputs.append(element("summary", "이 실행의 입력 확인"));
   const request = run.request || {};
   const requestedModels = requestedModelNames(run);
   inputs.append(element("pre", `Models\n${requestedModels.join(", ")}\n\nDevice\n${request.device || "cpu"}\n\nSMILES\n${request.smiles ?? ""}\n\nProtein sequence\n${request.protein_sequence ?? ""}`));
-  body.append(inputs);
+  sources.append(inputs);
   if (run.events.some(event => event.component === "profiler")) {
     const saved = element("button", "저장된 입력 프로파일", "modal-action");
     saved.type = "button"; saved.setAttribute("aria-haspopup", "dialog");
     const hasComplex = (result?.results || [result]).some(item => item?.artifacts?.complex_cif);
     saved.addEventListener("click", () => showProfile("/api/runs/" + run.run_id + "/download/profile", undefined,
       hasComplex ? "/api/runs/" + run.run_id + "/complex.cif" : null));
-    body.append(saved);
+    sources.append(saved);
   }
   setDownload("download-result", run, "result", Boolean(result));
   if (run.events.some(e => e.event === "route.selected")) {
-    body.append(profileLink("모델 선택 근거 JSON", "/api/runs/" + run.run_id + "/download/route", "routing.json"));
+    sources.append(profileLink("모델 선택 근거 JSON", "/api/runs/" + run.run_id + "/download/route", "routing.json"));
   }
   setDownload("download-events", run, "events", true);
   renderTraceSummary(run);

@@ -23,7 +23,7 @@ def workbench_running(port):
 
 
 def open_workbench(port):
-    url = f"http://127.0.0.1:{port}"
+    url = f"http://127.0.0.1:{port}/static/workbench.html"
     print(f"DTI workbench: {url}", flush=True)
     webbrowser.open(url)
 

@@ -26,7 +26,6 @@ def wait_result(client, run_id):
 def test_web_runs_real_tool_and_downloads_failure_trace(tmp_path, monkeypatch):
     monkeypatch.setenv("DTI_MODEL_CACHE", str(tmp_path / "empty-model-cache"))
     with TestClient(create_app()) as client:
-        assert client.get("/").status_code == 200
         assert client.get("/api/status").json()["checkpoint"]["status"] == "not_ready"
         queued = client.post("/api/runs", json=PAIR)
         assert queued.status_code == 202
@@ -49,6 +48,14 @@ def test_web_runs_real_tool_and_downloads_failure_trace(tmp_path, monkeypatch):
         assert client.get("/api/runs/invalid").status_code == 404
         assert client.get(f"/api/runs/{run_id}/download/request").status_code == 404
         assert client.get(f"/api/runs/{run_id}/download/..%2F..%2FREADME.md").status_code == 404
+
+
+def test_root_opens_the_analysis_workbench():
+    with TestClient(create_app()) as client:
+        root = client.get("/")
+        assert root.status_code == 200
+        assert 'id="prediction-form"' in root.text
+        assert root.content == client.get("/static/workbench.html").content
 
 
 def test_agent_skill_run_appears_in_web_and_cannot_execute_twice(tmp_path, monkeypatch):

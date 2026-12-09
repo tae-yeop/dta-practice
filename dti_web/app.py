@@ -89,7 +89,7 @@ class LocalRequests(BaseHTTPMiddleware):
 
 
 async def index(request):
-    return FileResponse(STATIC / "index.html")
+    return FileResponse(STATIC / "workbench.html")
 
 
 async def examples(request):

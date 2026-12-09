@@ -32,7 +32,7 @@ Agent → skills/predict-dta/SKILL.md
 
 ## 웹앱 실행
 
-Windows에서는 프로젝트 루트의 [run.cmd](run.cmd)를 더블클릭하면 기본 브라우저에서 홈페이지가 열린다. **분석 시작하기**를 누르거나 **예시 라이브러리**에서 화합물을 고르면 워크벤치로 들어간다. 워크벤치에서 바로 시작하려면 `/static/workbench.html`을 북마크한다. 서버를 시작한 CMD 창은 사용 중에 열어 두고, 종료할 때 `Ctrl+C`를 누른다. 같은 포트에 워크벤치가 실행 중이면 기존 서버를 연다.
+Windows에서는 프로젝트 루트의 [run.cmd](run.cmd)를 더블클릭하면 분석 워크벤치가 바로 열린다. 상단에서 입력·모델·실행·결과 단계를 오갈 수 있다. 하단 **예시 라이브러리**에서 화합물을 고르면 해당 입력으로 돌아온다. 서버를 시작한 CMD 창은 사용 중에 열어 두고, 종료할 때 `Ctrl+C`를 누른다.
 
 ```cmd
 run.cmd --port 8766
@@ -42,7 +42,7 @@ run.cmd final decide --help
 
 입력 화면의 **공개 DB 근거 조회**에서 PubChem 실험과 표적 사슬·리간드 구조를 조회한다. **모델 선택 → 분석 목적**에서 실험값 조회, 후보 순위 탐색, 상호작용 점수, 결합 자세, IC50 예측을 선택할 수 있다. 라우터가 근거와 예산을 바탕으로 모델을 추천하며 직접 선택도 가능하다. [근거 조회와 라우팅 사용법](docs/input-profiler.md)
 
-**입력 프로파일** 단계에서 분자·서열과 구조 미리보기를 확인한다. 최근 실행 바로 위의 **구조·프로파일 상세**에 분자 특성, 회전 가능한 3D 구조, 모델별 입력 조건이 탭으로 표시된다. 패널 상단에서 전체 JSON을 저장할 수 있다. Python과 MCP에서는 `profile_input`, CLI에서는 `.venv\Scripts\python.exe -m dti_tool profile --input examples/request.json`으로 같은 JSON을 받는다. 예측 실행 시점의 프로파일은 `runs/predictions/<run_id>/input-profile.json`에 저장된다. [입력 프로파일 필드와 근거 자료 연결 방법](docs/input-profiler.md)
+**입력 프로파일** 단계에서 분자·서열을 편집하면서 구조와 주요 수치를 확인한다. 최근 실행 위의 **구조·프로파일 상세**에서 화합물 특성, 단백질 구조, 모델·실험 근거를 각각 모달로 열거나 전체 JSON을 저장할 수 있다. Python과 MCP에서는 `profile_input`, CLI에서는 `.venv\Scripts\python.exe -m dti_tool profile --input examples/request.json`으로 같은 JSON을 받는다. 예측 실행 시점의 프로파일은 `runs/predictions/<run_id>/input-profile.json`에 저장된다. [입력 프로파일 필드와 근거 자료 연결 방법](docs/input-profiler.md)
 
 프로젝트 폴더에서 실행한다. 기존 추론 환경에 웹 의존성만 추가한다.
 
