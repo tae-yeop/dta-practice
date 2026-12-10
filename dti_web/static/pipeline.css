@@ -17,16 +17,12 @@ dta-pipeline .pipe-caption {margin:12px 0 6px;color:#4a6055;font-size:12px;font-
 .pipe-board {background:#f7f9f7;border:1px solid #d8e1da;border-radius:9px;overflow:hidden}
 .pipe-board svg {display:block;width:100%;height:auto;font-family:inherit}
 dta-pipeline[data-layout=compact] .pipe-board svg {max-width:485px;margin-inline:auto}
-.pipe-board .delegation-zone {fill:#f8f1e4;stroke:#e1cfad}
 .pipe-board .wire {fill:none;stroke:#42725e;stroke-width:2;stroke-linejoin:round}
 .pipe-board .arrow-main {fill:#42725e}
-.pipe-board .wire.verify {stroke:#92621e}
-.pipe-board .arrow-verify {fill:#92621e}
 .pipe-board .wire.manual {stroke:#66786f;stroke-dasharray:4 3}
 .pipe-board .wire.highlight {stroke-width:3}
 .pipe-board .arrow-manual {fill:#66786f}
 .pipe-board .wire-label {font-size:12px;text-anchor:middle;fill:#365848;paint-order:stroke;stroke:#f7f9f7;stroke-width:4;stroke-linejoin:round}
-.pipe-board .wire-label.verify {fill:#795019}
 .pipe-node {cursor:pointer;outline:none}
 .pipe-node .node-box {fill:white;stroke:#8eaa98;stroke-width:1.3}
 .pipe-node.partial .node-box {stroke:#ae8f5b}
@@ -95,12 +91,31 @@ dta-pipeline [data-route=I] {--path:#565ca6;--wash:#f1f2fc}
   .module-flow>div:not(:last-child)::after {content:"↓";top:auto;right:50%;bottom:-15px;font-size:14px}
 }
 .pipe-detail .pipe-owner-link {margin-top:12px;color:#245a45}
-.pipe-owners {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:10px;margin-top:12px}
+dta-pipeline[data-view=design] .pipe-legend {display:none}
+.pipe-owners {display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,.62fr) minmax(0,1fr);align-items:stretch;gap:12px;margin-top:10px}
 .pipe-owners[hidden] {display:none}
-.pipe-owners section {padding:9px 13px;border:1px solid #cfddd4;border-left:3px solid #42725e;border-radius:6px;background:#f7faf8}
+.pipe-owners section {min-width:0;padding:14px 16px;border:1px solid #cfddd4;border-left:3px solid #42725e;border-radius:6px;background:#f7faf8}
 .pipe-owners section:last-child {border-left-color:#92621e;background:#fcfaf5}
-dta-pipeline .pipe-owners h3 {margin:0;color:#223d30;font-size:14px;font-weight:650}
-dta-pipeline .pipe-owners p {margin:2px 0 6px;font-size:12px;color:#506055}
+dta-pipeline .pipe-owners h3 {margin:0;color:#223d30;font-size:17px;font-weight:650}
+dta-pipeline .pipe-owners p {margin:6px 0 9px;font-size:13px;color:#405449}
+.pipe-owners h4 {margin:14px 0 5px;font-size:12px;color:#506055}
+.pipe-decisions {display:flex;flex-wrap:wrap;gap:5px 12px}
+.pipe-decisions button {background:none;border:0;padding:2px 0;color:#304f41;font:inherit;font-size:12px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.pipe-decisions button:focus-visible {outline:2px solid #19634e;outline-offset:2px}
+.pipe-detail .pipe-decision-output {margin-top:10px;font-size:13px;color:#405449}
+.pipe-exchange {display:grid;align-content:center;gap:18px;text-align:center}
+.pipe-exchange>div {display:grid;gap:4px;color:#31634d}
+.pipe-exchange .reply {color:#80551a}
+.pipe-exchange strong {font-size:13px}
+.pipe-exchange small {font-size:12px}
+.exchange-arrow {position:relative;border-top:2px solid currentColor}
+.exchange-arrow::after {content:"";position:absolute;right:0;top:-4px;width:6px;height:6px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
+.reply .exchange-arrow {transform:rotate(180deg)}
+dta-pipeline[data-layout=compact] .pipe-owners {grid-template-columns:minmax(0,1fr)}
+dta-pipeline[data-layout=compact] .pipe-exchange {grid-template-columns:1fr 1fr;gap:12px}
+dta-pipeline[data-layout=compact] .pipe-exchange>div {grid-template-columns:8px 1fr;text-align:left;align-content:start;gap:0 8px}
+dta-pipeline[data-layout=compact] .exchange-arrow {grid-row:1 / 3;grid-column:1;align-self:stretch;margin:2px auto;border-top:0;border-left:2px solid currentColor}
+dta-pipeline[data-layout=compact] .exchange-arrow::after {top:auto;right:-2px;bottom:0;transform:rotate(135deg)}
 .pipe-owner-links {display:flex;flex-wrap:wrap;gap:4px}
 .pipe-owner-links button {border:1px solid var(--wash);border-radius:4px;background:var(--wash);padding:2px 7px;color:var(--path);font-family:inherit;font-size:12px;font-weight:600;line-height:1.5;cursor:pointer}
 .pipe-owner-links button:hover,.pipe-owner-links button:focus-visible {border-color:var(--path)}
