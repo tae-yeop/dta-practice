@@ -49,10 +49,12 @@ def harmonize(result, profile=None, measurement_endpoint=None):
                "normalized_nM": None, "reason": "distinct_model_scale"}
         if pred.get("scale") == "upstream_log_affinity":
             row["reason"] = "unverified_endpoint"
-        if pred.get("endpoint") == "IC50" and pred.get("scale") == "log10_IC50_uM":
+        log_ic50 = pred.get("endpoint") == "IC50" and pred.get("scale") == "log10_IC50_uM"
+        pkd = pred.get("endpoint") == "Kd" and pred.get("scale") == "pKd"
+        if log_ic50 or pkd:
             value = pred.get("raw_value")
             try:
-                nm = 10.0 ** (value + 3) if finite(value) else None
+                nm = 10.0 ** (value + 3 if log_ic50 else 9 - value) if finite(value) else None
             except OverflowError:
                 nm = None
             if finite(nm) and nm > 0:

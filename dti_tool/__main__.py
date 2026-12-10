@@ -55,7 +55,7 @@ def main():
     experiment.add_argument("--policy", choices=("blind", "with_assays"), required=True)
     selection = experiment.add_mutually_exclusive_group()
     selection.add_argument("--models", nargs="+", choices=list(MODELS))
-    selection.add_argument("--purpose", choices=("ranking", "interaction", "pose", "ic50_prediction", "docking"))
+    selection.add_argument("--purpose", choices=("ranking", "interaction", "pose", "ic50_prediction", "docking", "structure_dta"))
     experiment.add_argument("--budget-seconds", type=int)
     experiment.add_argument("--pockets", type=Path, help="Reviewed blind pocket manifest digests and reference ligands (JSON).")
     packet = actions.add_parser("prepare", help="Prepare the messages for a saved run.")
@@ -83,7 +83,11 @@ def main():
     status_parser.add_argument("--model", choices=list(MODELS), default=MODEL)
     prepare = commands.add_parser("prepare-model", help="Explicitly download the upstream checkpoint.")
     prepare.add_argument("--archive", type=Path, help="Import a local model bundle (DeepPurpose ZIP; other adapters may accept a prepared cache directory).")
-    prepare.add_argument("--model", choices=list(MODELS), default=MODEL)
+    prepare.add_argument("--model", choices=[*MODELS, "RFScore"], default=MODEL)
+    rescore = commands.add_parser("rescore", help="Score the saved poses of a completed docking run in its project.")
+    rescore.add_argument("--id", required=True)
+    rescore.add_argument("--engine", choices=("Vina", "GNINA"), required=True)
+    rescore.add_argument("--output", type=Path)
     for name in ("predict", "run"):
         predict = commands.add_parser(name, help="Offline tool execution; 'run' also records the skill document.")
         predict.add_argument("--input", required=True, help="UTF-8 JSON path, or '-' for stdin.")
@@ -106,7 +110,20 @@ def main():
         elif args.command == "status":
             result = status(args.model)
         elif args.command == "prepare-model":
-            result = {"status": "success", "model": prepare_model(args.archive, model=args.model)}
+            if args.model == "RFScore":
+                from .rfscore import prepare as prepare_rfscore
+                manifest = prepare_rfscore(args.archive)
+            else:
+                manifest = prepare_model(args.archive, model=args.model)
+            result = {"status": "success", "model": manifest}
+        elif args.command == "rescore":
+            from .runs import create_run
+            from .rfscore import source_item
+            parent = get_run(args.id)
+            source_item(parent, args.engine)
+            request = {k: parent["request"][k] for k in ("smiles", "protein_sequence")}
+            request.update(model="RFScore", pose_source={"run_id": args.id, "engine": args.engine})
+            result = execute_run(create_run(request, project_id=parent.get("project_id"))["run_id"])
         elif args.command == "execute-run":
             result = execute_run(args.id)
         elif args.command == "harmonize":

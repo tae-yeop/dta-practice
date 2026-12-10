@@ -38,7 +38,7 @@
       "required": ["id", "tool", "status", "reason", "observations"],
       "properties": {
         "id": {"$ref": "#/$defs/id"},
-        "tool": {"enum": ["CNN_CNN_BindingDB", "MPNN_CNN_BindingDB", "ConPLex_v1_BindingDB", "Boltz2", "GNINA", "Vina"]},
+        "tool": {"enum": ["CNN_CNN_BindingDB", "MPNN_CNN_BindingDB", "ConPLex_v1_BindingDB", "Boltz2", "GNINA", "Vina", "CASTER_DTA", "RFScore"]},
         "status": {"enum": ["success", "failed", "skipped"]},
         "reason": {"enum": [null, "not_selected", "input_unsupported", "no_registered_pocket", "budget_exceeded", "runtime_unavailable", "execution_failed", "invalid_output"]},
         "observations": {"type": "array", "items": {"$ref": "#/$defs/observation"}},
@@ -46,6 +46,10 @@
         "flags": {"type": "array", "uniqueItems": true, "items": {"enum": ["domain_unassessed", "input_warning", "endpoint_unverified", "rigid_receptor", "construct_unverified", "training_overlap_unknown"]}}
       },
       "allOf": [
+        {"if": {"properties": {"tool": {"const": "CASTER_DTA"}}},
+         "then": {"properties": {"observations": {"items": {"properties": {"metric": {"const": "pKd"}}}}}}},
+        {"if": {"properties": {"tool": {"const": "RFScore"}}},
+         "then": {"properties": {"observations": {"items": {"required": ["pose_rank"], "properties": {"metric": {"const": "rfscore_pK"}}}}}}},
         {"if": {"properties": {"tool": {"enum": ["CNN_CNN_BindingDB", "MPNN_CNN_BindingDB"]}}},
          "then": {"properties": {"observations": {"items": {"properties": {"metric": {"const": "upstream_log_affinity"}}}}}}},
         {"if": {"properties": {"tool": {"const": "ConPLex_v1_BindingDB"}}},
@@ -66,9 +70,9 @@
       "required": ["id", "metric", "value", "unit", "calibration"],
       "properties": {
         "id": {"$ref": "#/$defs/id"},
-        "metric": {"enum": ["upstream_log_affinity", "cosine_similarity", "log10_IC50_uM", "binding_probability", "structure_iptm", "CNNaffinity", "CNNscore", "minimizedAffinity", "vina_energy"]},
+        "metric": {"enum": ["upstream_log_affinity", "cosine_similarity", "log10_IC50_uM", "binding_probability", "structure_iptm", "CNNaffinity", "CNNscore", "minimizedAffinity", "vina_energy", "pKd", "rfscore_pK"]},
         "value": {"type": "number"},
-        "unit": {"enum": [null, "kcal/mol", "pK"]},
+        "unit": {"enum": [null, "kcal/mol", "pK", "pKd"]},
         "calibration": {"enum": ["not_calibrated", "not_assessed", "unknown"]},
         "normalized_nM": {"type": "number", "exclusiveMinimum": 0},
         "pose_rank": {"type": "integer", "minimum": 1}
@@ -80,11 +84,12 @@
          "then": {"properties": {"value": {"minimum": -1, "maximum": 1}}}},
         {"if": {"properties": {"metric": {"enum": ["minimizedAffinity", "vina_energy"]}}},
          "then": {"properties": {"unit": {"const": "kcal/mol"}}}},
-        {"if": {"properties": {"metric": {"const": "CNNaffinity"}}},
+        {"if": {"properties": {"metric": {"const": "pKd"}}}, "then": {"properties": {"unit": {"const": "pKd"}}}},
+        {"if": {"properties": {"metric": {"enum": ["CNNaffinity", "rfscore_pK"]}}},
          "then": {"properties": {"unit": {"const": "pK"}}}},
         {"if": {"properties": {"metric": {"enum": ["upstream_log_affinity", "cosine_similarity", "log10_IC50_uM", "binding_probability", "structure_iptm", "CNNscore"]}}},
          "then": {"properties": {"unit": {"type": "null"}}}},
-        {"if": {"required": ["normalized_nM"]}, "then": {"properties": {"metric": {"const": "log10_IC50_uM"}}}}
+        {"if": {"required": ["normalized_nM"]}, "then": {"properties": {"metric": {"enum": ["log10_IC50_uM","pKd"]}}}}
       ]
     },
     "measurement": {

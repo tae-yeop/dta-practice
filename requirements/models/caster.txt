@@ -1,0 +1,5 @@
+# Project CPU PyTorch 2.5.1 runtime, Python 3.10.
+--find-links https://data.pyg.org/whl/torch-2.5.1+cpu.html
+torch-scatter==2.1.2+pt25cpu ; python_version == "3.10" and ((sys_platform == "win32" and platform_machine == "AMD64") or (sys_platform == "linux" and platform_machine == "x86_64"))
+torch-geometric==2.5.2
+ipdb==0.13.13

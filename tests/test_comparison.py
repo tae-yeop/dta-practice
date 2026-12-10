@@ -59,7 +59,8 @@ def test_comparison_is_offline_and_retains_each_failure(tmp_path, monkeypatch):
     assert result["prediction"] is None and result["aggregate"] is None
     assert [r["requested_model"] for r in result["results"]] == list(MODELS)
     for item in result["results"]:
-        expected = "POCKET_NOT_READY" if MODELS[item["requested_model"]]["provider"] == "docking" else "MODEL_NOT_READY"
+        expected = {"docking": "POCKET_NOT_READY", "caster": "STRUCTURE_NOT_READY"}.get(
+            MODELS[item["requested_model"]]["provider"], "MODEL_NOT_READY")
         assert item["error"]["code"] == expected
 
 

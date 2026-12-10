@@ -51,7 +51,7 @@ def parse_ligand(value):
     return Ligand(smiles, mol, Chem.MolToSmiles(mol, isomericSmiles=True))
 
 
-def input_checks(ligand, sequence, model):
+def input_checks(ligand, sequence, model, *, blind=False):
     """Emit every applicable hard rule with the actual encoder input as observed."""
     from rdkit import Chem
 
@@ -68,6 +68,15 @@ def input_checks(ligand, sequence, model):
     if "protein_residues" in limits:
         maximum("protein_residues", len(sequence), limits["protein_residues"],
                 f"{model} accepts at most {limits['protein_residues']} residues.")
+    if spec["provider"] == "caster":
+        from .caster import reference
+        try:
+            _, entry = reference(sequence, blind)
+            checks.append({"rule": "target_structure", "observed": entry["pdb_id"], "status": "pass",
+                           "description": "서열에 대응하는 실험 구조와 사슬 확인"})
+        except ToolError as exc:
+            checks.append({"rule": "target_structure", "observed": None, "status": "fail",
+                           "code": exc.code, "description": str(exc)})
     if spec["provider"] == "docking":
         from .docking import load_pocket
         maximum("heavy_atoms", mol.GetNumHeavyAtoms(), limits["heavy_atoms"], "Docking supports up to 128 heavy atoms.")

@@ -32,6 +32,9 @@ lookup coverage and uncertainty about the experimental construct.
 | `Boltz2` | Predicted log10(IC50 in µM), separate binder probability and complex structure | CUDA default, local single-sequence mode |
 | `GNINA` | Per-pose CNNaffinity, CNNscore and empirical energy | Registered rigid receptor and box, Linux x86-64 |
 | `Vina` | Per-pose empirical docking energy (kcal/mol) | Registered rigid receptor and box, CPU |
+| `CASTER_DTA` | Predicted pKd using the BindingDB Kd checkpoint | Sequence-matched local experimental backbone and ligand graph, CPU |
+
+Use purpose `structure_dta` for pose-free Kd prediction. Record the PDB ID, chain and observed residue count. The current catalogue structures do not have independent blind-run approvals. For a completed workbench docking run, `python -m dti_tool rescore --id RUN_ID --engine Vina` (or `GNINA`) creates a separate RF-Score run using the saved pose coordinates. Report the original pose index, docking score and reshuffled rank alongside the PDBbind-based pK score. Use this mixed-endpoint score for pose comparison.
 
 Use purpose `docking` when the user requests pocket-based scoring. Read the selected engine and pocket eligibility. A matched target structure by itself does not define a search box. The reference ligand defines the pocket in the bundled A2A example. Record its identity and the experimental construct when interpreting the result. [Docking setup](../../docs/docking.md)
 

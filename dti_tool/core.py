@@ -22,7 +22,7 @@ _INFERENCE_LOCK = threading.Lock()
 def tool_schema():
     return {
         "name": "predict_dta",
-        "description": "Predict a SMILES/protein pair with CNN/MPNN, ConPLex, Boltz-2 or pocket-based GNINA/Vina docking. Docking requires a prepared sequence-matched receptor. Results preserve distinct output scales.",
+        "description": "Predict a SMILES/protein pair with CNN/MPNN, ConPLex, Boltz-2, CASTER-DTA or GNINA/Vina docking. CASTER-DTA requires a matched target structure; docking uses a prepared receptor and pocket. Outputs retain model-specific scales.",
         "inputSchema": {
             "type": "object", "additionalProperties": False,
             "required": ["smiles", "protein_sequence"],

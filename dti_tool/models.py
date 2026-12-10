@@ -70,6 +70,12 @@ for _name, _scale, _site in (
                      "source_url": _site, "training_dataset": "GNINA upstream ensemble" if _name == "GNINA" else None,
                      "setup_command": "python -m dti_tool prepare-model --model " + _name,
                      "limits": {"heavy_atoms": 128}}
+MODELS["CASTER_DTA"] = {
+    "provider": "caster", "display_name": "CASTER-DTA · 구조 기반 친화도", "task": "structure_dta",
+    "default_device": "cpu", "timeout_seconds": 300, "description": "약물 그래프와 실험 표적 구조로 pKd 예측",
+    "outputs": [{"endpoint": "Kd", "scale": "pKd"}], "drug_encoding": "2D_graph", "target_encoding": "3D_backbone",
+    "source_url": "https://github.com/rachitk/caster-dta", "training_dataset": "BindingDB Kd", "limits": {},
+}
 DEEPPURPOSE_MODELS = tuple(name for name, spec in MODELS.items() if spec["provider"] == "deeppurpose")
 
 

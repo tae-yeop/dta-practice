@@ -17,7 +17,8 @@ from .runs import SKILL_PATH, append_event, create_run, execute_run, get_run, re
 
 POLICIES = ("blind", "with_assays")
 DOCKING = {"GNINA": ("CNNaffinity", "CNNscore", "minimizedAffinity"), "Vina": ("vina_energy",)}
-UNITS = {"CNNaffinity": "pK", "minimizedAffinity": "kcal/mol", "vina_energy": "kcal/mol"}
+UNITS = {"CNNaffinity": "pK", "minimizedAffinity": "kcal/mol", "vina_energy": "kcal/mol",
+         "pKd": "pKd", "rfscore_pK": "pK"}
 TASK = {"endpoint": "Kd", "operator": "<=", "threshold": 1000, "unit": "nM"}
 
 
@@ -80,7 +81,7 @@ def run_sample(sample, policy, *, models=None, purpose=None, budget_seconds=None
         raise ValueError("Supply a nonempty, unique selection of registered models.")
     if models and (purpose or budget_seconds is not None):
         raise ValueError("Budget and purpose apply to routed runs.")
-    if purpose and purpose not in ("ranking", "interaction", "pose", "ic50_prediction", "docking"):
+    if purpose and purpose not in ("ranking", "interaction", "pose", "ic50_prediction", "docking", "structure_dta"):
         raise ValueError("Unknown model routing purpose.")
     if budget_seconds is not None and (type(budget_seconds) is not int or budget_seconds < 1):
         raise ValueError("Expected a positive budget in seconds.")
@@ -128,6 +129,11 @@ def skipped_reason(assessment):
 def observations(item, model, rows):
     pred = item["prediction"]
     cal = (item.get("uncertainty") or {}).get("status", "unknown")
+    if model == "RFScore":
+        for index, row in enumerate(pred["poses"]):
+            if row["status"] == "success":
+                yield "rfscore_pK", row["score"], cal, {"pose_rank": row["source_pose"]}, f"/prediction/poses/{index}/score"
+        return
     if model in DOCKING:
         first = pred["poses"][0]
         for metric in DOCKING[model]:
@@ -155,7 +161,7 @@ def scored_step(step, item, profile, pointer, offset, step_schema, rows):
         flags.append("domain_unassessed")
     if profile.get("training", {}).get("supervised", {}).get("pair_context", "unknown") == "unknown":
         flags.append("training_overlap_unknown")
-    if model in DOCKING:
+    if model in DOCKING or model == "RFScore":
         step["pose_count"] = len(item["prediction"]["poses"])
         flags.extend(["rigid_receptor", "construct_unverified"])
     if item["prediction"]["scale"] == "upstream_log_affinity":
@@ -184,7 +190,7 @@ def assemble(saved, profile, plan, sample_id, policy):
     attempted = set()
     for i, item in enumerate(result.get("results", [result])):
         model = item.get("requested_model") or (item.get("model") or {}).get("model")
-        if model not in MODELS:
+        if model not in MODELS and model != "RFScore":
             raise ValueError("Run has no attributable model result.")
         attempted.add(model)
         pointer = f"/results/{i}" if "results" in result else ""

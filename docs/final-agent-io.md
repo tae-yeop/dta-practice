@@ -65,6 +65,8 @@ $prepared.messages
 | 도구 | 전달할 관측값 | Kd 판정에서 읽는 방법 |
 |---|---|---|
 | CNN / MPNN | 각각의 `upstream_log_affinity` | 체크포인트의 실험 지표가 미확인인 회귀 점수 |
+| CASTER-DTA | `pKd` 및 예측 Kd(nM) | 실험 표적 구조와 약물 그래프를 사용한 Kd 예측 |
+| RF-Score v1 | `rfscore_pK`, 원본 도킹 자세 번호 | PDBbind의 여러 실험 지표를 학습한 자세별 친화도 점수 |
 | ConPLex | `cosine_similarity` | 약물·표적 표현의 유사도 |
 | Boltz-2 | `log10_IC50_uM`와 환산 IC50, `binding_probability`. 수치가 있으면 `structure_iptm` | IC50 예측, 모델의 binder 점수, 복합체 구조 품질을 각각 해석 |
 | GNINA | 선택된 첫 자세의 `CNNaffinity`, `CNNscore`, `minimizedAffinity`와 자세 수 | 해당 자세의 pK 척도 예측, 자세 품질, 경험적 에너지 |

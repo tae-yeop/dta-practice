@@ -1,6 +1,7 @@
 # Install DeepPurpose separately with --no-deps (see README).
 # Its full dependency list includes training/DGL packages unused by these CNN/MPNN adapters.
 torch==2.5.1
+-r models/caster.txt
 numpy==1.26.4
 pandas==2.2.3
 scipy==1.14.1

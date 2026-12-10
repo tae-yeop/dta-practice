@@ -52,6 +52,9 @@ def lookup_evidence(pair_id, sequence_sha256):
 
 
 def training_stages(model):
+    if model == "CASTER_DTA":
+        from .caster import WEIGHTS_SHA
+        return {"supervised": WEIGHTS_SHA}
     if model == "Vina":
         return {}
     if model == "GNINA":

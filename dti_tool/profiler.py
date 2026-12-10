@@ -88,7 +88,7 @@ def catalog_matches(compound, sequence):
 
 def _model_profile(model, ligand, sequence, stereo, blind):
     spec = MODELS[model]
-    checks = input_checks(ligand, sequence, model)
+    checks = input_checks(ligand, sequence, model, blind=blind)
     warnings = []
     if spec["provider"] == "conplex" and stereo:
         warnings.append({"rule": "chirality_blind_fingerprint", "observed": len(stereo),

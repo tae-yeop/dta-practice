@@ -106,6 +106,41 @@ def execute_run(run_id):
         return _execute_run(run_id, task, blind)
 
 
+def _rescore_saved(run_id, metadata, args):
+    import time
+    from .core import error_result
+    from .rfscore import rescore
+    from .models import ToolError
+    started = time.monotonic()
+    append_event(run_id, "tool.started", "tool", "저장된 자세에서 RF-Score를 계산합니다.", name="rescore_docking")
+    try:
+        source = args["pose_source"]
+        if set(args) != {"smiles", "protein_sequence", "model", "pose_source"} or not isinstance(source, dict):
+            raise ToolError("INVALID_ARGUMENT", "Expected a saved docking run and engine.")
+        parent = run_dir(source["run_id"])
+        info = read_json(parent / "run.json")
+        if info.get("project_id") != metadata.get("project_id") or info.get("final_task") or metadata.get("final_task"):
+            raise ToolError("INVALID_ARGUMENT", "Select a docking run from this workbench project.")
+        record = get_run(info["run_id"])
+        if any(args[k] != record["request"].get(k) for k in ("smiles", "protein_sequence")):
+            raise ToolError("INVALID_ARGUMENT", "Input pair differs from the source run.")
+        result = rescore(record, source["engine"])
+        profile = None
+        if (parent / "input-profile.json").is_file():
+            profile = read_json(parent / "input-profile.json")
+            write_json(run_dir(run_id) / "input-profile.json", profile)
+            result["input_profile"] = record["result"].get("input_profile")
+            append_event(run_id, "profile.reused", "profiler", "원본 도킹 실행의 입력 프로파일을 사용했습니다.")
+        result["harmonized"] = harmonize(result, profile)
+        result["execution"]["elapsed_seconds"] = round(time.monotonic() - started, 4)
+        append_event(run_id, "tool.completed", "tool", "도킹 자세별 친화도 점수를 저장했습니다.", source_run=info["run_id"])
+    except (ToolError, OSError, ValueError, TypeError, KeyError) as exc:
+        result = error_result(getattr(exc, "code", "INVALID_POSE"), str(exc), time.monotonic() - started)
+        result.update(tool="rescore_docking", requested_model="RFScore")
+        append_event(run_id, "tool.failed", "tool", "도킹 자세를 점수화하지 못했습니다.", error_code=result["error"]["code"])
+    return finish_run(run_id, result)
+
+
 def _execute_run(run_id, task, blind):
     from .core import execute_tool, error_result
     from .profiler import profile_input
@@ -129,6 +164,8 @@ def _execute_run(run_id, task, blind):
                          sha256=hashlib.sha256(document).hexdigest(),
                          meaning="Execution wrapper loaded the skill document; this is not an LLM reasoning trace.")
         arguments = read_json(folder / "request.json")
+        if isinstance(arguments, dict) and arguments.get("model") == "RFScore" and "pose_source" in arguments:
+            return _rescore_saved(run_id, metadata, arguments)
         profile = None
         if isinstance(arguments, dict) and {"smiles", "protein_sequence"} <= arguments.keys():
             options = {"blind": True} if blind else {}

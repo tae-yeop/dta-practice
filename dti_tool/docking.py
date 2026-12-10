@@ -23,6 +23,10 @@ GNINA_SHA = "5d33538324b40050a03aa262d51832837e0ea6cc100945abbd2d7b732589690e"
 _allowed_pockets = ContextVar("blind_allowed_pocket_digests", default=None)
 
 
+def restricted_structures():
+    return _allowed_pockets.get() is not None
+
+
 @contextmanager
 def blind_pockets(allowed_digests):
     """Limit both eligibility checks and the actual docking call to reviewed manifests."""
@@ -225,4 +229,5 @@ class DockingEngine:
                                "selected_pose": 1, "pose_order": "CNNscore descending" if gnina else "energy ascending",
                                "poses": poses}, "derived": None, "uncertainty": {"status": "not_calibrated", "interval": None},
                 "quality": {"pocket": pocket, "warnings": ["Rigid receptor; ligand protonation and the experimental construct require review."]},
-                "artifacts": {"docked_poses": str(poses_file), "receptor_pdbqt": str(receptor_copy), "log": str(log)}}
+                "artifacts": {"docked_poses": str(poses_file), "poses_sha256": sha256(poses_file),
+                              "receptor_pdbqt": str(receptor_copy), "log": str(log)}}
