@@ -70,7 +70,9 @@ function goToStage(stage, focus = true) {
   updateStageNav();
   renderStageHeading();
   if (stage === "models") renderPlan();
+  if (flow.run && (stage === "input" || stage === "models") && !flow.profile) loadDraftProfile();
   if (focus) {
+    if ((stage === "input" || stage === "models") && flow.edited) saveProjectDraft();
     $("stage-title").focus({preventScroll: true});
     window.scrollTo(0, 0);
   }
@@ -205,6 +207,11 @@ function loadDraftProfile(refresh = false) {
 
 function clearRunView() {
   flow.revision++;
+  if (state.selected && new URLSearchParams(location.search).has("run")) {
+    const url = new URL(location.href);
+    url.searchParams.delete("run");
+    history.replaceState(null, "", url);
+  }
   flow.run = null; state.selected = null; state.signature = "";
   note("");
   $("result-status").textContent = "입력 대기"; $("result-status").className = "pill";
@@ -229,12 +236,7 @@ function changedPair({fromRun = false} = {}) {
   if (!fromRun) clearRunView();
   updateProfileStatus(""); renderSpecimen(); renderDraftProfile();
   if (hadProfile || restoreManual) renderModelChoices(); else renderPlan();
-  const pair = draftPair();
-  try {
-    if (pair.smiles || pair.protein_sequence) localStorage.setItem(draftKey, JSON.stringify(pair));
-    else localStorage.removeItem(draftKey);
-  } catch { /* Analysis can proceed without browser storage. */ }
-  if (fromRun) loadDraftProfile();
+  if (!fromRun) saveProjectDraft();
 }
 
 function renderPlan() {
@@ -411,6 +413,11 @@ function initWorkflow() {
   for (const id of ["route-purpose", "route-budget", "route-endpoint"]) $(id).addEventListener("change", updateRouting);
   for (const button of document.querySelectorAll("#stage-nav button")) {
     button.addEventListener("click", async () => {
+      if ($("project-workspace").getAttribute("aria-busy") === "true") {
+        resumeOnHistory = false;
+        state.selected = null;
+        $("project-workspace").setAttribute("aria-busy","false");
+      }
       if (button.dataset.stage === "models" && flow.stage === "input" && flow.profile?.status !== "success"
           && ($("smiles").value.trim() || $("protein").value.trim())) {
         const profile = await analyzeDraft();
@@ -446,5 +453,8 @@ function analyzeDraft() {
     $(pair.smiles.trim() ? "protein" : "smiles").focus();
     return;
   }
-  return loadDraftProfile();
+  return loadDraftProfile().then(profile => {
+    if (profile && profile === flow.profile) saveProjectDraft();
+    return profile;
+  });
 }

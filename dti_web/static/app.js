@@ -6,6 +6,9 @@ const isArchive = projectId === "legacy";
 const projectApi = "/api/projects/" + encodeURIComponent(projectId);
 const projectRuns = projectApi + "/runs";
 const draftKey = "dti-project-input:" + projectId;
+const entryParams = new URLSearchParams(location.search);
+const linkedRun = entryParams.get("run");
+let resumeOnHistory = !isArchive && !linkedRun && !entryParams.has("example");
 const state = {selected: null, submitted: null, busy: false, polling: false, signature: "", historySignature: ""};
 const exampleLibrary = new Map();
 const modelCatalog = new Map();
@@ -686,7 +689,8 @@ function renderHistory(runs) {
   state.historySignature = signature;
   latestRuns = runs; paintHistory(); loadRunSummaries();
 }
-async function selectRun(runId, {loadInput = false, preferResult = loadInput} = {}) {
+async function selectRun(runId, {loadInput = false, preferResult = loadInput, focus = true} = {}) {
+  resumeOnHistory = false;
   if ($("history-sidebar").open) $("history-sidebar").close();
   flow.revision++;
   state.selected = runId; state.signature = "";
@@ -709,7 +713,7 @@ async function selectRun(runId, {loadInput = false, preferResult = loadInput} = 
       countInputs(); note("선택한 실행의 입력입니다. 수정하여 다시 실행할 수 있습니다.");
     }
     showRun(run);
-    goToStage(preferResult && run.result ? "results" : "execution");
+    goToStage(preferResult && run.result ? "results" : "execution", focus);
   } catch (error) {
     if (state.selected !== runId) return;
     state.selected = null;
@@ -717,6 +721,8 @@ async function selectRun(runId, {loadInput = false, preferResult = loadInput} = 
       goToStage("results");
       $("result-content").replaceChildren(element("p", error.message, "stage-empty"));
     } else { note(error.message, true); goToStage("models"); }
+  } finally {
+    $("project-workspace").setAttribute("aria-busy","false");
   }
 }
 async function refreshHealth() {
@@ -750,6 +756,16 @@ async function poll() {
     const {runs} = await api(projectRuns);
     $("connection").textContent = "로컬 연결됨"; $("connection").className = "connection online";
     renderHistory(runs);
+    if (resumeOnHistory) {
+      resumeOnHistory = false;
+      const latest = runs[0], draft = readProjectDraft();
+      try {
+        if (draft && (!latest || draft.updatedAt > Date.parse(latest.created_at))) restoreProjectDraft(draft);
+        else if (latest) await selectRun(latest.run_id, {loadInput:true, focus:false});
+      } finally {
+        $("project-workspace").setAttribute("aria-busy", "false");
+      }
+    }
     const selected = state.selected;
     if (selected && (flow.run?.run_id !== selected || !flow.run?.result)) {
       const run = await api(`${projectRuns}/${selected}`);
@@ -767,6 +783,7 @@ async function poll() {
     }
   } catch (error) {
     $("connection").textContent = "서버 연결 끊김"; $("connection").className = "connection";
+    if (resumeOnHistory) $("project-loading").textContent = "실행 기록에 다시 연결하는 중…";
     if (state.busy) note("서버 연결을 확인하고 있습니다. 연결되면 실행 결과를 다시 조회합니다.", true);
   } finally { state.polling = false; }
 }
@@ -811,7 +828,7 @@ async function loadExamples() {
     select.disabled = false;
     $("example-total").textContent = `· ${exampleLibrary.size}개`;
     const requested = new URLSearchParams(location.search).get("example");
-    if (!isArchive && !flow.edited && exampleLibrary.has(requested)) {
+    if (!isArchive && !linkedRun && !flow.edited && exampleLibrary.has(requested)) {
       select.value = requested; select.dispatchEvent(new Event("change"));
       const url = new URL(location.href);
       url.searchParams.delete("example"); history.replaceState(null, "", url);
@@ -837,6 +854,10 @@ $("new-run").addEventListener("click", () => {
 $("refresh").addEventListener("click", refreshHealth);
 $("toggle-history").addEventListener("click", () => {
   $("history-sidebar").showModal(); loadRunSummaries();
+});
+$("prediction-form").addEventListener("change", event => {
+  if (event.target.name === "models" || ["device-selection","route-purpose","route-endpoint","route-budget"].includes(event.target.id))
+    saveProjectDraft();
 });
 $("prediction-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -893,13 +914,36 @@ new MutationObserver(() => {
   convertDisclosures();
   document.body.classList.toggle("modal-open", $("info-modal").open);
 }).observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ["open"]});
-function restoreProjectInput() {
+function readProjectDraft() {
   try {
     const draft = JSON.parse(localStorage.getItem(draftKey));
-    if (!draft || typeof draft.smiles !== "string" || typeof draft.protein_sequence !== "string") return;
-    $("smiles").value = draft.smiles; $("protein").value = draft.protein_sequence;
-    changedPair();
+    if (draft && typeof draft.smiles === "string" && typeof draft.protein_sequence === "string") return draft;
   } catch { /* Draft storage may be unavailable in this browser. */ }
+}
+function saveProjectDraft() {
+  if (isArchive || state.selected) return;
+  const pair = draftPair();
+  const purpose = $("route-purpose").value;
+  try {
+    if (!pair.smiles && !pair.protein_sequence) { localStorage.removeItem(draftKey); return; }
+    localStorage.setItem(draftKey, JSON.stringify({...pair, updatedAt:Date.now(),
+      stage:flow.stage === "models" ? "models" : "input", analyzed:flow.profile?.status === "success",
+      models:purpose ? flow.manualModels || defaultModels : [...chosenModels], device:$("device-selection").value,
+      purpose, endpoint:$("route-endpoint").value, budget:$("route-budget").value}));
+  } catch { /* Editing can continue without browser storage. */ }
+}
+function restoreProjectDraft(draft) {
+  $("smiles").value = draft.smiles;
+  $("protein").value = draft.protein_sequence;
+  if (Array.isArray(draft.models)) chosenModels = new Set(draft.models.filter(id => typeof id === "string"));
+  for (const [id, value] of [["device-selection",draft.device],["route-purpose",draft.purpose],
+      ["route-endpoint",draft.endpoint],["route-budget",draft.budget]]) {
+    if ([...$(id).options].some(option => option.value === value)) $(id).value = value;
+  }
+  flow.edited = true;
+  syncExampleWithInput(); renderModelChoices();
+  goToStage(draft.stage === "models" ? "models" : "input", false);
+  if (draft.analyzed || draft.stage === "models") loadDraftProfile();
 }
 
 api(projectApi).then(project => {
@@ -911,9 +955,7 @@ api(projectApi).then(project => {
 }).catch(() => { $("current-project").textContent = "이름을 불러오지 못했습니다"; });
 $("project-library").href = "/static/index.html" + (isArchive ? "" : "?project=" + projectId) + "#library";
 renderMethods(); convertDisclosures(); initWorkflow();
-if (!isArchive && !new URLSearchParams(location.search).has("example")) restoreProjectInput();
-countInputs(); loadExamples(); refreshHealth(); poll();
-const linkedRun = new URLSearchParams(location.search).get("run");
+countInputs(); loadExamples(); refreshHealth();
 if (isArchive) {
   document.body.classList.add("archive");
   $("new-run").hidden = true;
@@ -922,7 +964,9 @@ if (isArchive) {
   $("result-content").replaceChildren(element("p", "실행 기록에서 확인할 분석을 선택하세요.", "stage-empty"));
   if (!linkedRun) $("toggle-history").click();
 }
-if (linkedRun) selectRun(linkedRun, {preferResult:true});
+if (linkedRun) selectRun(linkedRun, {loadInput:!isArchive, preferResult:true, focus:false});
+else if (!resumeOnHistory) $("project-workspace").setAttribute("aria-busy","false");
+poll();
 const tools = element("nav", undefined, "workbench-tools");
 tools.setAttribute("aria-label", "워크벤치 안내");
 document.querySelector(".bottom-row").hidden = true;

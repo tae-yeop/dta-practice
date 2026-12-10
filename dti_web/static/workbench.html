@@ -37,7 +37,8 @@
     <div class="modal-heading"><h2 id="history-heading">실행 기록</h2><button id="history-close" type="button" class="modal-close" autofocus>닫기 ×</button></div>
     <div id="history" class="history"><p class="muted">기록을 불러오는 중…</p></div>
   </dialog>
-  <main class="sheet">
+  <main class="sheet" id="project-workspace" aria-busy="true">
+    <p id="project-loading" role="status">저장된 작업을 불러오는 중…</p>
     <div class="title-row"><div><h1 id="stage-title" tabindex="-1">입력 프로파일</h1><p id="stage-description">분자 구조와 표적 서열을 확인하세요.</p></div><button id="new-run" class="secondary-button" type="button">＋ 새 분석</button></div>
     <form id="prediction-form" novalidate>
       <div class="stage-pane input-layout" data-pane="input">

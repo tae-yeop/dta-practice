@@ -121,6 +121,7 @@ button:focus-visible,a:focus-visible,select:focus-visible,textarea:focus-visible
 .plan-panel .primary {width:auto;min-width:120px;height:38px;padding:6px 12px;gap:16px}
 .plan-panel .form-note:empty {display:none}
 .pipeline-overview .section-heading {flex-wrap:wrap}
+#project-workspace[aria-busy=true] > :not(#project-loading), #project-workspace[aria-busy=false] > #project-loading {display:none}
 .pipeline-overview dta-pipeline .pipe-board svg {max-width:390px;margin:auto}
 .pipeline-overview dta-pipeline .pipe-board {max-height:min(64vh,560px);overflow:auto}
 .map-jump {display:none}
