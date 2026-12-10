@@ -5,9 +5,27 @@ const {test} = require("node:test");
 const vm = require("node:vm");
 
 const source = readFileSync(path.join(__dirname, "../dti_web/static/pair-results.js"), "utf8");
-const {summarizeModelRun, latestResultsForPair} = vm.runInNewContext(source + "\n({summarizeModelRun, latestResultsForPair})");
+const {summarizeModelRun, latestResultsForPair, scoreMeaning, predictedIC50} = vm.runInNewContext(
+  source + "\n({summarizeModelRun, latestResultsForPair, scoreMeaning, predictedIC50})");
 const request = {smiles:"CCO", protein_sequence:"ACDEF"};
 const score = (model, raw_value) => ({requested_model:model, status:"success", prediction:{raw_value}});
+
+test("score labels follow the recorded scale and only log10 IC50 is converted to micromolar", () => {
+  const units = {vina_kcal_mol:"kcal/mol", gnina_cnn_affinity:"pK (CNNaffinity)", cosine_similarity:"코사인 유사도 (무단위)",
+    upstream_log_affinity:"로그 점수 (단위 미확인)", log10_IC50_uM:"log₁₀(IC₅₀/µM)", binding_probability:"결합 확률 (0–1)"};
+  for (const [scale, unit] of Object.entries(units)) {
+    const prediction = {scale, raw_value:1.885084867477417};
+    assert.equal(scoreMeaning(prediction).unit, unit);
+    assert.equal(predictedIC50(prediction), scale === "log10_IC50_uM" ? "예측 IC₅₀ ≈ 76.8 µM" : "");
+  }
+  const unknown = {endpoint:"IC50", raw_value:1.8851};
+  assert.equal(scoreMeaning(unknown).unit, "단위 미확인");
+  assert.equal(predictedIC50(unknown), "");
+  assert.equal(predictedIC50({scale:"log10_IC50_uM", raw_value:0}), "예측 IC₅₀ ≈ 1 µM");
+  for (const raw_value of [null, NaN, 999, -999]) {
+    assert.equal(predictedIC50({scale:"log10_IC50_uM", raw_value}), "");
+  }
+});
 
 test("a retry updates only its model and keeps each score's source run", () => {
   const original = summarizeModelRun({run_id:"original", request:{...request, smiles:"OCC"},

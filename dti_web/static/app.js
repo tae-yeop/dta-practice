@@ -120,24 +120,17 @@ function convertDisclosures(root = document) {
     detail.replaceWith(wrapper);
   }
 }
-function scoreMeaning(prediction) {
-  if (prediction.scale === "vina_kcal_mol") return {name:"도킹 에너지 · kcal/mol", endpoint:"Vina 도킹 점수",
-    text:"같은 수용체와 설정에서 낮은 점수의 자세가 우선합니다."};
-  if (prediction.scale === "gnina_cnn_affinity") return {name:"CNNaffinity", endpoint:"GNINA 자세별 예측 친화도",
-    text:"CNNscore로 선택한 자세에서 CNN이 예측한 pK 척도의 친화도입니다. 자세별 두 점수와 경험적 에너지는 원본에 보존됩니다."};
-  if (prediction.scale === "cosine_similarity") return {
-    name: "벡터 간 유사도", endpoint: "약물–단백질 상호작용 점수",
-    text: "약물과 단백질의 특징 벡터가 얼마나 비슷한 방향인지 나타냅니다. 코사인 유사도이며, 농도 단위나 결합 확률이 아닙니다.",
-  };
-  if (prediction.scale === "upstream_log_affinity") return {
-    name: "로그 친화도 · 원시 점수", endpoint: "정확한 실험 지표 미확인",
-    text: "원본 모델이 반환한 로그 척도의 친화도 점수입니다. upstream은 원본 모델에서 온 값이라는 뜻입니다. 이 체크포인트가 Kd·Ki·IC50 중 무엇을 예측하는지와 정확한 변환식이 확인되지 않아 nM 농도나 결합 확률로 환산할 수 없습니다.",
-  };
-  if (/ic50/i.test(`${prediction.scale} ${prediction.endpoint}`)) return {
-    name: "IC50의 상용로그 · µM 기준", endpoint: "IC50 · 50% 억제 농도",
-    text: "IC50는 측정 대상의 활성을 50% 억제하는 데 필요한 농도입니다. 이 출력은 µM 단위의 IC50에 log10을 취한 모델 예측값입니다. 예를 들어 −2는 0.01 µM(10 nM)에 해당합니다. 낮을수록 더 낮은 농도에서 억제한다는 의미이며, Kd와는 다른 지표입니다.",
-  };
-  return {name: prediction.scale || "척도 미확인", endpoint: prediction.endpoint || "예측 대상 미확인", text: "이 출력의 척도와 예측 대상은 원시 결과 JSON에서 확인하세요. 확인되지 않은 단위로 환산하지 않습니다."};
+function scoreReading(prediction, {fullPrecision = false} = {}) {
+  const reading = element("span", undefined, "score-reading");
+  if (!Number.isFinite(prediction.raw_value)) {
+    reading.textContent = "값 없음";
+    return reading;
+  }
+  const value = fullPrecision ? String(prediction.raw_value) : prediction.raw_value.toFixed(4);
+  reading.append(element("span", value), " ", element("small", scoreMeaning(prediction).unit));
+  const concentration = predictedIC50(prediction);
+  if (concentration) reading.append(" ", element("small", concentration, "score-conversion"));
+  return reading;
 }
 function methodLink(model, label) {
   const method = modelMethods[model];
@@ -494,14 +487,14 @@ function renderModelResult(result, runId) {
   }
   const prediction = result.prediction || {};
   const isInteractionScore = result.task === "DTI" || prediction.scale === "cosine_similarity" || result.requested_model === "ConPLex_v1_BindingDB";
-  const rawValue = prediction.raw_value;
-  box.append(element("p", result.task === "structure_docking" ? scoreMeaning(prediction).name : isInteractionScore ? "약물–단백질 상호작용 점수" : "모델이 예측한 친화도 점수", "score-label"),
-    element("div", typeof rawValue === "number" && Number.isFinite(rawValue) ? rawValue.toFixed(4) : "값 없음", "score"));
+  const reading = scoreReading(prediction);
+  reading.classList.add("score");
+  box.append(element("p", result.task === "structure_docking" ? scoreMeaning(prediction).name : isInteractionScore ? "약물–단백질 상호작용 점수" : "예측 친화도", "score-label"), reading);
   const facts = element("dl", undefined, "result-facts");
   const seconds = result.execution?.elapsed_seconds;
   const meaning = scoreMeaning(prediction);
   const explanation = element("div", undefined, "score-explanation");
-  explanation.append(element("strong", meaning.name), element("p", meaning.text),
+  explanation.append(element("strong", meaning.name), scoreReading(prediction, {fullPrecision:true}), element("p", meaning.text),
     element("p", "예측 구간 미보정: 실제 오차를 검증해 만든 신뢰 범위를 아직 제공하지 않습니다. 점수는 실험 측정값이 아닙니다."), element("pre", JSON.stringify(prediction, null, 2)));
   const rows = [["점수 척도", meaning.name], ["예측 대상", meaning.endpoint],
     ["예측 구간", result.uncertainty?.status === "not_calibrated" ? "미보정 · 오차 범위 미제공" : result.uncertainty?.status || "미제공"],
@@ -563,7 +556,7 @@ function harmonizedAction(report, runId) {
     const measured = row.kind === "measurement";
     const heading = measured ? raw.assay || raw.reference_id || "실험 기록" : row.source || "모델";
     const kind = measured ? "실험" : row.kind === "failure" ? "실패" : "예측";
-    const original = measured ? [row.relation, raw.value, raw.unit] : [raw.raw_value, raw.scale ? scoreMeaning(raw).name : raw.code];
+    const original = measured ? [row.relation, raw.value, raw.unit] : [raw.raw_value, row.kind === "failure" ? raw.code : scoreMeaning(raw).unit];
     const value = typeof row.normalized_nM === "number" ? [row.relation, Number(row.normalized_nM.toPrecision(6)), "nM"].filter(x=>x!=null).join(" ") : null;
     const qualifier = {bound:"측정 한계값 · 정확한 오차 산출 보류", approximate:"근삿값"}[row.measurement_type];
     panel.append(element("strong", kind + " · " + heading), element("p", [row.endpoint, original.filter(x=>x!=null).join(" "),value && "환산 " + value, qualifier, reasons[row.reason]].filter(Boolean).join(" · ")));
@@ -603,7 +596,8 @@ function pairModelRow(row) {
   if (Number.isFinite(row.raw_value)) {
     const meaning = scoreMeaning(row);
     const score = modalAction(name + " · 점수 해석", [element("strong", meaning.name),
-      element("p", String(row.raw_value)), element("p", meaning.text)], row.raw_value.toFixed(4));
+      scoreReading(row, {fullPrecision:true}), element("p", meaning.text)], "");
+    score.append(scoreReading(row));
     score.setAttribute("aria-label", name + " " + score.textContent + " · 점수 해석");
     item.append(score);
   } else {

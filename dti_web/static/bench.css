@@ -146,6 +146,10 @@ button:focus-visible,a:focus-visible,select:focus-visible,textarea:focus-visible
 .pair-models li {display:grid;grid-template-columns:minmax(100px,1fr) 4em minmax(120px,2fr) auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--border);font-size:14px}
 .pair-models li>* {justify-self:start;min-width:0;overflow-wrap:anywhere}
 .pair-models .modal-action {font-variant-numeric:tabular-nums}
+.score-reading {min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.score-reading small {font:500 12px/1.35 var(--font);color:var(--muted)}
+.score-reading .score-conversion {display:block;margin-top:2px}
+.model-result>.score-reading {max-width:clamp(120px,19vw,190px)}
 .pair-models a {color:var(--accent);font-size:13px}
 @media(max-width:600px) {
   .pair-models li {grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}

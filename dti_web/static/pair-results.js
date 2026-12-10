@@ -1,5 +1,38 @@
 "use strict";
 
+function scoreMeaning({scale, endpoint}) {
+  switch (scale) {
+    case "vina_kcal_mol":
+      return {unit:"kcal/mol", name:"도킹 에너지", endpoint:"Vina 도킹 점수",
+        text:"같은 수용체와 설정에서 Vina는 도킹 에너지가 낮은 자세를 우선합니다."};
+    case "gnina_cnn_affinity":
+      return {unit:"pK (CNNaffinity)", name:"자세별 예측 친화도", endpoint:"GNINA 자세별 예측 친화도",
+        text:"GNINA가 선택한 도킹 자세에 대해 예측한 pK 점수입니다. 값이 클수록 높은 친화도를 예측합니다."};
+    case "cosine_similarity":
+      return {unit:"코사인 유사도 (무단위)", name:"약물·단백질 벡터 간 유사도", endpoint:"약물–단백질 상호작용 점수",
+        text:"두 벡터의 방향이 비슷할수록 값이 큽니다. 이 값으로 결합 확률이나 농도를 구할 수 없습니다."};
+    case "upstream_log_affinity":
+      return {unit:"로그 점수 (단위 미확인)", name:"로그 친화도 점수", endpoint:"학습한 실험 지표 미확인",
+        text:"같은 모델에서는 값이 클수록 강한 결합을 예측합니다. 체크포인트가 학습한 실험 지표와 변환식을 확인할 수 없어 농도 환산은 보류합니다."};
+    case "log10_IC50_uM":
+      return {unit:"log₁₀(IC₅₀/µM)", name:"예측 IC₅₀의 상용로그", endpoint:"IC₅₀ · 50% 억제 농도",
+        text:"IC₅₀는 활성을 50% 억제하는 농도입니다. 10을 원시 점수만큼 거듭제곱하면 모델이 예측한 IC₅₀를 µM로 읽을 수 있습니다."};
+    case "binding_probability":
+      return {unit:"결합 확률 (0–1)", name:"예측 결합 확률", endpoint:"결합 여부",
+        text:"모델이 출력한 확률입니다. 이 프로젝트에서 확률 보정은 미평가 상태입니다."};
+    default:
+      return {unit:"단위 미확인", name:scale || "척도 미확인", endpoint:endpoint || "예측 대상 미확인",
+        text:"원본 결과에서 점수 척도와 예측 대상을 확인하세요."};
+  }
+}
+
+function predictedIC50({scale, raw_value}) {
+  if (scale !== "log10_IC50_uM" || !Number.isFinite(raw_value)) return "";
+  const micromolar = 10 ** raw_value;
+  if (!Number.isFinite(micromolar) || micromolar <= 0) return "";
+  return "예측 IC₅₀ ≈ " + Number(micromolar.toPrecision(3)) + " µM";
+}
+
 function summarizeModelRun(run) {
   const result = run.result || {}, request = run.request || {};
   const smiles = typeof request.smiles === "string" && request.smiles.trim();
