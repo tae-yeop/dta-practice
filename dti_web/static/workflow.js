@@ -213,6 +213,7 @@ function clearRunView() {
     history.replaceState(null, "", url);
   }
   flow.run = null; state.selected = null; state.signature = "";
+  state.includeRelated = false; resetPairResults();
   note("");
   $("result-status").textContent = "입력 대기"; $("result-status").className = "pill";
   $("result-content").replaceChildren(element("p", "모델 실행을 마치면 예측값과 해석을 확인할 수 있습니다.", "stage-empty"));

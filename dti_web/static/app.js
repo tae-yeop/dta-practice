@@ -9,7 +9,7 @@ const draftKey = "dti-project-input:" + projectId;
 const entryParams = new URLSearchParams(location.search);
 const linkedRun = entryParams.get("run");
 let resumeOnHistory = !isArchive && !linkedRun && !entryParams.has("example");
-const state = {selected: null, submitted: null, busy: false, polling: false, signature: "", historySignature: ""};
+const state = {selected: null, submitted: null, busy: false, polling: false, signature: "", historySignature: "", includeRelated: false};
 const exampleLibrary = new Map();
 const modelCatalog = new Map();
 const defaultModels = ["CNN_CNN_BindingDB", "MPNN_CNN_BindingDB"];
@@ -586,6 +586,76 @@ function harmonizedAction(report, runId) {
   }
   return modalAction(runId ? "실험·예측 근거 비교" : "실험 근거 상세", [panel]);
 }
+const modelRunSummaries = new Map();
+function resetPairResults() {
+  const panel = $("pair-results");
+  panel.hidden = true;
+  delete panel.dataset.key;
+  $("pair-results-body").replaceChildren();
+  $("pair-results-count").textContent = "";
+  $("result-heading").textContent = "예측 결과";
+}
+
+function pairModelRow(row) {
+  const name = modelMethods[row.model]?.name || row.model;
+  const item = element("li");
+  item.append(element("strong", name), element("span", statusNames[row.status] || row.status, "pill " + row.status));
+  if (Number.isFinite(row.raw_value)) {
+    const meaning = scoreMeaning(row);
+    const score = modalAction(name + " · 점수 해석", [element("strong", meaning.name),
+      element("p", String(row.raw_value)), element("p", meaning.text)], row.raw_value.toFixed(4));
+    score.setAttribute("aria-label", name + " " + score.textContent + " · 점수 해석");
+    item.append(score);
+  } else {
+    item.append(element("span", fixes[row.error_code]?.[0] || row.error_code || "점수 없음", "muted"));
+  }
+  const link = element("a", date(row.created_at) + " · 원본 실행");
+  link.href = location.pathname + "?" + new URLSearchParams({run:row.run_id});
+  link.setAttribute("aria-label", name + " · " + link.textContent);
+  item.append(link);
+  return item;
+}
+
+async function loadPairResults(run) {
+  if (!state.includeRelated || !run?.result || run.run_id !== state.selected) return;
+  const finished = latestRuns.filter(r => ["success", "partial", "error"].includes(r.status)
+    && JSON.stringify(r.final_task) === JSON.stringify(run.final_task));
+  if (finished.length < 2) return;
+  const panel = $("pair-results"), key = JSON.stringify([run.run_id, finished.map(r => r.run_id)]);
+  if (panel.dataset.key === key) return;
+  panel.dataset.key = key;
+  try {
+    modelRunSummaries.set(run.run_id, summarizeModelRun(run));
+    const missing = finished.filter(r => !modelRunSummaries.has(r.run_id));
+    for (let i = 0; i < missing.length; i += 4) {
+      if (panel.dataset.key !== key) return;
+      await Promise.all(missing.slice(i, i + 4).map(async r => {
+        const record = await api(projectRuns + "/" + r.run_id);
+        modelRunSummaries.set(r.run_id, summarizeModelRun(record));
+      }));
+    }
+    if (panel.dataset.key !== key) return;
+    const {runCount, models} = latestResultsForPair(modelRunSummaries.get(run.run_id), finished.map(r => modelRunSummaries.get(r.run_id)));
+    if (runCount < 2) { resetPairResults(); panel.dataset.key = key; return; }
+    const list = element("ul", undefined, "pair-models");
+    list.append(...models.map(pairModelRow));
+    const completed = models.filter(row => row.status === "success").length;
+    const failed = models.filter(row => row.status === "error").length;
+    $("pair-results-count").textContent = `실행 ${runCount}건 · 완료 ${completed} · 실패 ${failed}`;
+    $("pair-results-body").replaceChildren(list);
+    $("result-heading").textContent = "선택한 실행 상세";
+    panel.hidden = false;
+  } catch {
+    if (panel.dataset.key !== key) return;
+    const retry = element("button", "다시 불러오기", "modal-action");
+    retry.type = "button";
+    retry.addEventListener("click", () => { delete panel.dataset.key; loadPairResults(run); });
+    $("pair-results-count").textContent = "";
+    $("pair-results-body").replaceChildren(element("p", "이전 실행 결과를 불러오지 못했습니다."), retry);
+    panel.hidden = false;
+  }
+}
+
 function showRun(run) {
   if (flow.run?.run_id === run.run_id && (flow.run.events.length > run.events.length || (flow.run.result && !run.result))) return;
   const elapsed = Math.max(0, Math.floor((Date.now() - new Date(run.started_at || run.created_at).getTime()) / 1000));
@@ -594,6 +664,7 @@ function showRun(run) {
   const signature = `${run.run_id}:${run.status}:${run.events.length}:${Boolean(run.result)}`;
   if (signature === state.signature) return;
   state.signature = signature; flow.run = run; renderExecution();
+  loadPairResults(run);
   if (["execution", "results"].includes(flow.stage)) goToStage(flow.stage, false);
   const badge = $("result-status");
   badge.textContent = statusNames[run.status] || run.status;
@@ -688,12 +759,14 @@ function renderHistory(runs) {
   if (signature === state.historySignature) return;
   state.historySignature = signature;
   latestRuns = runs; paintHistory(); loadRunSummaries();
+  loadPairResults(flow.run);
 }
-async function selectRun(runId, {loadInput = false, preferResult = loadInput, focus = true} = {}) {
+async function selectRun(runId, {loadInput = false, preferResult = loadInput, focus = true, includeRelated = false} = {}) {
   resumeOnHistory = false;
   if ($("history-sidebar").open) $("history-sidebar").close();
   flow.revision++;
   state.selected = runId; state.signature = "";
+  state.includeRelated = includeRelated; resetPairResults();
   try {
     if (!/^[a-f0-9]{32}$/.test(runId)) {
       state.selected = null;
@@ -761,7 +834,7 @@ async function poll() {
       const latest = runs[0], draft = readProjectDraft();
       try {
         if (draft && (!latest || draft.updatedAt > Date.parse(latest.created_at))) restoreProjectDraft(draft);
-        else if (latest) await selectRun(latest.run_id, {loadInput:true, focus:false});
+        else if (latest) await selectRun(latest.run_id, {loadInput:true, focus:false, includeRelated:true});
       } finally {
         $("project-workspace").setAttribute("aria-busy", "false");
       }

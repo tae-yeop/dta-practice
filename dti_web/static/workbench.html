@@ -14,6 +14,7 @@
   <script src="/static/method-pipelines.js" defer></script>
   <script src="/static/implementation-map.js" defer></script>
   <script src="/static/workflow.js" defer></script>
+  <script src="/static/pair-results.js" defer></script>
   <script src="/static/profile-ui.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
@@ -101,6 +102,10 @@
       </div>
     </form>
     <div class="stage-pane" data-pane="results" hidden>
+      <section id="pair-results" class="output-panel" aria-labelledby="pair-results-heading" hidden>
+        <div class="section-heading"><h2 id="pair-results-heading">같은 입력의 모델별 최신 결과</h2><span id="pair-results-count" class="muted"></span></div>
+        <div id="pair-results-body"></div>
+      </section>
       <section class="output-panel" aria-labelledby="result-heading">
         <div class="section-heading"><h2 id="result-heading">예측 결과</h2><span id="result-status" class="pill">입력 대기</span></div>
         <div id="result-content" class="result-content" aria-live="polite">
