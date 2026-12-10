@@ -112,30 +112,44 @@ const DtaMethodMap = (() => {
     const middle = measurements ? 0 : .5;
     const coordinates = {profile:[middle,0], router:[middle,1]};
     const edges = [];
-    function link(from,to,kind = "common",via = [],ports = [.5,.5]) {
-      edges.push({from,to,kind,via,ports});
+    function link(from,to,kind = "common",via = [],ports = [.5,.5],label = "") {
+      edges.push({from,to,kind,via,ports,label});
     }
     link("profile","router");
     if (measurements) {
-      coordinates.routeEnd = [0,2];
+      coordinates.database = [1,1];
+      coordinates.router = [0,2];
+      coordinates.routeEnd = [0,3];
+      link("profile","database","common",[[1,.5]],[.8,.5],"갱신 요청");
+      link("database","router","common",[[.28,1.5]],[.5,.8],"갱신된 근거");
       link("router","routeEnd");
-    } else if (id === "ranking") {
-      Object.assign(coordinates, {noCandidate:[0,2],A:[0,3],B:[1,3],collector:[middle,4]});
-      link("router","noCandidate","common",[[0,1.48]],[.22,.5]);
-      link("router","A","A",[[0,2.55]]);
-      link("router","B","B",[[1,1.48]],[.78,.5]);
-      link("A","collector","A",[[middle-.16,3.5]],[.5,.32]);
-      link("B","collector","B",[[middle+.16,3.5]],[.5,.68]);
     } else {
       const stop = id === "pose" ? "routeEnd" : "noCandidate";
       coordinates[stop] = [0,2];
-      coordinates[purpose.model] = [1,2];
-      coordinates.collector = [1,3];
+      coordinates.workers = [1,2];
       link("router",stop,"common",[[0,1.5]],[.25,.5]);
-      link("router",purpose.model,purpose.family,[[1,1.5]],[.75,.5]);
-      link(purpose.model,"collector",purpose.family);
+      link("router","workers","common",[[1,1.5]],[.75,.5]);
+      const ranking = id === "ranking";
+      const outputLane = ranking ? middle : 1;
+      coordinates.collector = [outputLane,4];
+      if (ranking) {
+        coordinates.A = [0,3];
+        coordinates.B = [1,3];
+        link("workers","A","A",[[0,2.5]],[.25,.5]);
+        link("workers","B","B");
+        link("A","collector","A",[[middle-.16,3.5]],[.5,.32]);
+        link("B","collector","B",[[middle+.16,3.5]],[.5,.68]);
+      } else {
+        coordinates[purpose.model] = [1,3];
+        link("workers",purpose.model,purpose.family);
+        link(purpose.model,"collector",purpose.family);
+      }
+      coordinates.harmonize = [outputLane,5];
+      coordinates.history = [outputLane,6];
+      link("collector","harmonize");
+      link("harmonize","history");
     }
-    return {coordinates,edges,laneCount:measurements ? 1 : 2,lastDepth:Math.max(...Object.values(coordinates).map(p => p[1]))};
+    return {coordinates,edges,laneCount:2,lastDepth:Math.max(...Object.values(coordinates).map(p => p[1]))};
   }
 
   function layout(focus, horizontal) {

@@ -95,6 +95,12 @@ function moduleFlowFigure(steps) {
     collector: [["score","모델별 출력 · 오류"],["merge","성공 · 실패별 수집"],["records","모델별 결과 목록"]],
     harmonize: [["records","실험 기록 · 예측값"],["merge","지표와 단위 대조"],["score","비교 가능한 값 · 개별 점수"]],
     history: [["records","입력 · 실행 이벤트 · 결과"],["archive","프로젝트 실행에 저장"],["records","결과 JSON · 호출 로그"]],
+    A: [["pair","SMILES · 단백질 서열"],["workers","CNN 회귀"],["score","원시 친화도 점수"]],
+    B: [["graph","분자 그래프 · 단백질 서열"],["workers","MPNN · CNN 회귀"],["score","원시 친화도 점수"]],
+    pairScore: [["pair","화합물 · 단백질 서열"],["vectors","ConPLex 유사도 계산"],["score","상호작용 점수"]],
+    E1: [["pocket","리간드 · 등록된 수용체 포켓"],["search","선택한 엔진으로 도킹"],["pose","후보 자세 · 엔진별 점수"]],
+    F: [["pair","화합물 · 단백질 서열"],["pose","Boltz-2 복합체 예측"],["score","복합체 좌표 · IC50 예측"]],
+    noCandidate: [["records","입력 조건 · 예산 · 준비 상태"],["router","실행 조건 대조"],["records","모델별 제외 사유"]],
   };
 
   // Coordinates use a four-column landscape grid or a two-column portrait grid.
@@ -160,20 +166,31 @@ function moduleFlowFigure(steps) {
   }
   let instances = 0;
   class PipelineDiagram extends HTMLElement {
+    static get observedAttributes() { return ["purpose"]; }
+    get initialFocus() {
+      const purpose = this.getAttribute("purpose");
+      if (Object.hasOwn(DtaMethodMap.purposes, purpose)) return purpose;
+      return this.getAttribute("view") === "all" ? "all" : "workflow";
+    }
+    attributeChangedCallback() {
+      if (!this.isConnected || !this.board || this.methodFocus === this.initialFocus) return;
+      this.methodFocus = this.initialFocus;
+      this.render();
+    }
     connectedCallback() {
       this.graphId = "pipeline-" + (++instances);
       const view = this.getAttribute("view");
       this.overview = view === "current";
       const evaluation = view === "study";
-      this.mode = evaluation ? "study" : this.overview ? "current" : "methods";
+      this.mode = evaluation ? "study" : "methods";
       this.direction = "vertical";
-      this.methodFocus = this.getAttribute("view") === "all" ? "all" : "ranking";
+      this.methodFocus = this.initialFocus;
       this.compact = this.clientWidth < 760;
       const header = html("div", undefined, "pipe-header");
       this.switches = html("div", undefined, "pipe-switches");
       this.switches.setAttribute("role", "group");
       this.switches.setAttribute("aria-label", "파이프라인 보기");
-      for (const id of ["methods", "design", "current"]) {
+      for (const id of ["methods", "design"]) {
         const button = html("button", graphs[id].title);
         button.type = "button";
         button.dataset.mode = id;
@@ -192,13 +209,13 @@ function moduleFlowFigure(steps) {
       const pathLabel = html("label","경로 선택");
       this.pathSelect = html("select");
       const questions = html("optgroup");
-      questions.label = "요청 목적";
+      questions.label = "목적별 실행 경로";
       for (const [id, purpose] of Object.entries(DtaMethodMap.purposes)) questions.append(new Option(purpose.name,id));
       const reference = html("optgroup");
-      reference.label = "참고 · 분석 방법";
+      reference.label = "설계 참고도";
       reference.append(new Option("A–I 전체 참고도","all"));
       for (const id of DtaMethodMap.routes) reference.append(new Option(modules[id].name,id));
-      this.pathSelect.append(questions,reference);
+      this.pathSelect.append(new Option("전체 실행 흐름","workflow"),questions,reference);
       this.pathSelect.onchange = () => { this.methodFocus = this.pathSelect.value; this.render(); };
       pathLabel.append(this.pathSelect);
       const directions = html("div",undefined,"pipe-directions");
@@ -296,10 +313,14 @@ function moduleFlowFigure(steps) {
     }
     disconnectedCallback() { this.observer?.disconnect(); }
     render() {
-      const g = graphs[this.mode], narrow = this.compact;
-      const methods = this.mode === "methods";
+      const analysis = this.mode === "methods", narrow = this.compact;
+      const focus = this.methodFocus;
+      const workflow = analysis && focus === "workflow";
+      const methods = analysis && !workflow;
+      const g = workflow ? graphs.current : graphs[this.mode];
       const design = this.mode === "design";
-      this.methodControls.hidden = !methods;
+      this.methodControls.hidden = !analysis;
+      this.methodControls.querySelector(".pipe-directions").hidden = workflow;
       this.owners.hidden = !design;
       this.board.hidden = design;
       this.dataset.view = this.mode;
@@ -311,8 +332,8 @@ function moduleFlowFigure(steps) {
         this.board.replaceChildren();
         return;
       }
-      const focus = this.methodFocus;
       const purpose = methods && DtaMethodMap.purposes[focus];
+      const executable = workflow || Boolean(purpose);
       this.pathSelect.value = focus;
       for (const button of this.methodControls.querySelectorAll("button")) {
         button.setAttribute("aria-pressed",String(button.dataset.direction === this.direction));
@@ -331,7 +352,7 @@ function moduleFlowFigure(steps) {
       this.visibleEdges = edges;
       this.dataset.direction = this.direction;
       const diagram = svg("svg", {viewBox:"0 0 " + width + " " + height,
-        role:"group", "aria-label":g.title + " 흐름도"});
+        role:"group", "aria-label":(purpose?.name || g.title) + " 흐름도"});
       if (methods) {
         // Keep labels legible when the whole network is wider than the viewport.
         // The scroll region is local to the diagram, including on narrow screens.
@@ -357,9 +378,10 @@ function moduleFlowFigure(steps) {
         if (route.at) diagram.append(svg("text", {x:route.at[0], y:route.at[1], class:"wire-label " + edge.kind, "aria-hidden":"true"}, edge.label));
       }
       for (const [id, box] of Object.entries(boxes)) {
-        const mod = modules[id], owner = this.mode === "current" ? mod.executor : mod.owner;
+        const mod = modules[id], owner = executable ? mod.executor : mod.owner;
+        const role = executable ? "실행" : methods ? "설계" : g.responsibility;
         const successors = edges.filter(e => e.from === id).map(e => modules[e.to].name);
-        const name = [mod.name, statuses[mod.state], g.responsibility + " " + owner].join(", ");
+        const name = [mod.name, statuses[mod.state], role + " " + owner].join(", ");
         const family = id === "pairScore" ? "C1" : DtaMethodMap.routes.includes(id) ? id : "common";
         const node = svg("g", {transform:"translate("+box.x+" "+box.y+")", class:"pipe-node " + mod.state + (owner === verifier ? " delegated" : ""),
           ...(methods ? {"data-route":family} : {}),
@@ -367,7 +389,7 @@ function moduleFlowFigure(steps) {
         node.append(svg("title", {}, name + (successors.length ? ". 다음 단계 " + successors.join(", ") : ". 종료")),
           svg("rect",{width:box.w, height:64, rx:7, class:"node-box"}),
           svg("text",{x:12, y:28, class:"node-name"},mod.name),
-          svg("text",{x:12, y:51, class:"node-owner"},(methods ? "설계" : g.responsibility) + " · " + owner),
+          svg("text",{x:12, y:51, class:"node-owner"},role + " · " + owner),
           svg("circle",{cx:box.w-11, cy:10, r:4.3, class:"node-state"}));
         if (mod.state === "partial") {
           node.append(svg("path",{d:"M "+(box.w-11)+" 5.7 a 4.3 4.3 0 0 0 0 8.6 Z",fill:"#95671f"}));
@@ -408,29 +430,30 @@ function moduleFlowFigure(steps) {
         this.detail.showModal();
         return;
       }
-      if (this.mode === "current" || this.getAttribute("view") === "all") {
+      if (this.mode === "methods") {
         const upstream = this.visibleEdges.filter(edge => edge.to === id).map(edge => modules[edge.from].output);
         const input = upstream.length > 1 ? upstream.length + "개 경로의 산출물" : upstream[0];
         const steps = currentFlows[id] || [
-          ["records",input || (id === "split" ? "실험 데이터" : "화합물 · 단백질 입력")],
+          ["records",input || "화합물 · 단백질 입력"],
           ["workers",mod.name],["records",mod.output],
         ];
         this.detail.replaceChildren(header,moduleFlowFigure(steps),html("p",mod.description));
-        if (!this.overview) this.detail.append(html("small",statuses[mod.state] + " · " + (mod.executor || mod.owner)));
+        if (!this.overview) {
+          const role = mod.executor ? "실행 · " + mod.executor : "설계 · " + mod.owner;
+          this.detail.append(html("small",statuses[mod.state] + " · " + role));
+          if (DtaMethodMap.criteria[id]) this.detail.append(html("p", DtaMethodMap.criteria[id]));
+        }
       } else {
         const info = html("dl");
         const pairs = [["모듈 상태", statuses[mod.state]], ["현재 실행 모듈", mod.executor || "미구현"],
-          [this.mode === "study" ? "평가 책임" : "설계 책임 (예정)", mod.owner]];
-        if (mod.task) pairs.push(["작업",mod.task]);
-        if (DtaMethodMap.criteria[id]) pairs.push(["선택 기준",DtaMethodMap.criteria[id]]);
-        pairs.push(["산출물",mod.output]);
+          ["평가 책임", mod.owner], ["산출물",mod.output]];
         for (const [label,value] of pairs) info.append(html("dt",label),html("dd",value));
         const links = this.visibleEdges.filter(edge => edge.from === id);
         if (links.length) info.append(html("dt","다음 단계"),html("dd",links.map(edge =>
           modules[edge.to].name + (edge.label ? " ("+edge.label+")" : "")).join(" · ")));
         this.detail.replaceChildren(header,info,html("p",mod.description));
       }
-      if (this.mode === "methods") {
+      if (this.mode === "methods" && !this.overview) {
         const ownerLink = html("button",mod.owner + " 설계 보기 →","pipe-owner-link");
         ownerLink.type = "button";
         ownerLink.onclick = () => {

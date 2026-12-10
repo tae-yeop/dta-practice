@@ -75,7 +75,7 @@
       </div>
       <div class="stage-pane model-layout" data-pane="models" hidden>
         <section class="model-setup sheet-panel">
-          <a class="map-jump" href="#pipeline-heading">전체 파이프라인 보기 ↓</a>
+          <a class="map-jump" href="#pipeline-heading">분석 경로 보기 ↓</a>
           <div class="route-fields">
             <label>분석 목적<select id="route-purpose"><option value="">직접 모델 선택</option><option value="measurements">기존 실험값 확인</option><option value="ranking">빠른 후보 순위 탐색</option><option value="interaction">상호작용 점수</option><option value="pose">결합 자세 확인</option><option value="ic50_prediction">IC50 예측</option><option value="docking">수용체·포켓 도킹</option></select></label>
             <label id="endpoint-field" hidden>측정 지표<select id="route-endpoint"><option value="">모든 지표</option><option>IC50</option><option>Ki</option><option>Kd</option><option>EC50</option></select></label>
@@ -90,8 +90,8 @@
           <p class="field-hint" id="device-hint" aria-live="polite"></p>
         </section>
         <section class="sheet-panel pipeline-overview" aria-labelledby="pipeline-heading">
-          <div class="section-heading"><h2 id="pipeline-heading" tabindex="-1">전체 파이프라인</h2><button id="all-paths" class="secondary-button" type="button" aria-haspopup="dialog">모든 분석 경로 ↗</button></div>
-          <dta-pipeline view="current"></dta-pipeline>
+          <div class="section-heading"><h2 id="pipeline-heading" tabindex="-1">분석 경로</h2><button id="all-paths" class="secondary-button" type="button" aria-haspopup="dialog">경로 상세 ↗</button></div>
+          <dta-pipeline id="path-preview" view="current"></dta-pipeline>
         </section>
         <section class="sheet-panel plan-panel">
           <div class="section-heading"><h2>실행 계획</h2><button id="submit" class="primary" type="submit" disabled>예측 실행 <span aria-hidden="true">→</span></button></div>

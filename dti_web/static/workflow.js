@@ -238,6 +238,8 @@ function changedPair({fromRun = false} = {}) {
 }
 
 function renderPlan() {
+  const purpose = $("route-purpose").value;
+  if ($("path-preview").getAttribute("purpose") !== purpose) $("path-preview").setAttribute("purpose", purpose);
   const list = $("plan-summary");
   list.replaceChildren();
   const example = exampleLibrary.get($("example-select").value);
@@ -426,12 +428,13 @@ function initWorkflow() {
   $("analyze-input").addEventListener("click", analyzeDraft);
   $("next-models").addEventListener("click", () => goToStage("models"));
   $("next-results").addEventListener("click", () => goToStage("results"));
-  $("roadmap").addEventListener("click", () => openModal("파이프라인 흐름도", [document.createElement("dta-pipeline")]));
-  $("all-paths").addEventListener("click", () => {
+  function openAnalysisPaths() {
     const diagram = document.createElement("dta-pipeline");
-    diagram.setAttribute("view", "all");
+    diagram.setAttribute("purpose", $("route-purpose").value);
     openModal("전체 분석 경로", [diagram]);
-  });
+  }
+  $("roadmap").addEventListener("click", openAnalysisPaths);
+  $("all-paths").addEventListener("click", openAnalysisPaths);
   $("history-close").addEventListener("click", () => $("history-sidebar").close());
   clearRunView(); renderSpecimen(); goToStage("input", false);
 }
