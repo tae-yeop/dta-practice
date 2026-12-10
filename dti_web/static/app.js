@@ -19,6 +19,16 @@ const sourceNames = {web: "웹", agent: "에이전트", mcp: "MCP", cli: "CLI", 
 const statusNames = {queued: "대기 중", running: "실행 중", success: "완료", partial: "일부 완료", error: "실패"};
 const modelLabels = {CNN_CNN_BindingDB: "CNN · 서열 DTA", MPNN_CNN_BindingDB: "MPNN · 약물 그래프 DTA", ConPLex_v1_BindingDB: "ConPLex · DTI 점수", Boltz2: "Boltz-2 · 3D 구조·affinity"};
 const modelMethods = {
+  CASTER_DTA: {id:"method-caster", name:"CASTER-DTA", category:"구조 기반 DTA", drug:"약물 2D 그래프",
+    diagram:[["graph","약물 그래프 · 표적 사슬"],["merge","3D 잔기 그래프와 결합"],["score","예측 pKd"]],
+    protein:"실험 구조의 주사슬 좌표", structure:"등록된 표적 사슬", output:"예측 pKd",
+    explanation:"약물의 2D 그래프와 실험 구조에서 관측한 단백질 잔기의 3D 그래프로 해리상수의 음의 상용로그를 예측합니다.",
+    limit:"실험 구성체의 관측된 잔기를 사용합니다. 결합 자세를 생성하지 않습니다.", source:"https://github.com/rachitk/caster-dta"},
+  RFScore: {id:"method-rfscore", name:"RF-Score v1", category:"도킹 자세 재점수화", drug:"저장된 리간드 자세",
+    diagram:[["pose","저장된 도킹 자세"],["pocket","수용체와 원자 접촉 계산"],["score","자세별 예측 pK"]],
+    protein:"도킹 당시 수용체", structure:"수용체–리간드 좌표", output:"자세별 예측 pK · 순위",
+    explanation:"각 자세에서 12 Å 이내의 원소별 접촉을 세고 PDBbind 실험 자료로 학습한 랜덤 포리스트로 점수화합니다.",
+    limit:"여러 실험 지표로 학습한 점수이며 모든 자세의 원래 도킹 점수도 보존합니다.", source:"https://github.com/oddt/oddt"},
   Vina: {id:"method-vina", name:"AutoDock Vina", category:"포켓 도킹", drug:"리간드 3D",
     diagram:[["pocket","리간드 · 수용체 포켓"],["search","결합 자세 탐색"],["pose","후보 자세 · 도킹 에너지"]],
     protein:"준비된 수용체", structure:"등록된 포켓 내 자세 탐색", output:"도킹 에너지 · kcal/mol",
@@ -128,7 +138,7 @@ function scoreReading(prediction, {fullPrecision = false} = {}) {
   }
   const value = fullPrecision ? String(prediction.raw_value) : prediction.raw_value.toFixed(4);
   reading.append(element("span", value), " ", element("small", scoreMeaning(prediction).unit));
-  const concentration = predictedIC50(prediction);
+  const concentration = predictedConcentration(prediction);
   if (concentration) reading.append(" ", element("small", concentration, "score-conversion"));
   return reading;
 }
@@ -414,8 +424,8 @@ function modelBlockReasons(item) {
       else reasons.push(check.code === "POCKET_NOT_READY" ? check.description : fixes[check.code]?.[0] || check.description);
     }
   }
-  if (item.model === "Vina" && $("device-selection").value === "cuda")
-    reasons.push("Vina는 CPU에서 실행합니다. 실행 장치를 자동 또는 CPU로 선택하세요.");
+  if (["Vina","CASTER_DTA"].includes(item.model) && $("device-selection").value === "cuda")
+    reasons.push((modelMethods[item.model]?.name || item.model) + "는 CPU에서 실행합니다. 실행 장치를 자동 또는 CPU로 선택하세요.");
   return reasons;
 }
 function renderModelChoices() {
@@ -540,6 +550,53 @@ function renderModelResult(result, runId) {
   if (result.artifacts?.docked_poses && ["Vina","GNINA"].includes(model)) {
     const link = element("a", "도킹 자세 다운로드 · " + prediction.poses.length + "개", "method-link");
     link.href = projectRuns + "/" + runId + "/download/" + model.toLowerCase() + "-poses";
+    box.append(link);
+    if (!isArchive) {
+      const button = element("button", "이 자세로 친화도 계산", "method-link pose-rescore");
+      button.type = "button";
+      button.addEventListener("click", async () => {
+        if (button.disabled || state.busy || flow.run?.run_id !== runId) return;
+        button.disabled = true;
+        const {smiles, protein_sequence} = flow.run.request;
+        try {
+          const job = await api(projectRuns, {method:"POST", headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({model:"RFScore", smiles, protein_sequence, pose_source:{run_id:runId, engine:model}})});
+          if (flow.run?.run_id === runId) {
+            const url = new URL(location.href);
+            url.searchParams.set("run", job.run_id);
+            history.pushState(null, "", url);
+            await selectRun(job.run_id, {preferResult:true});
+          }
+          await poll();
+        } catch (error) { button.textContent = "다시 시도 · " + error.message; }
+        finally { button.disabled = false; }
+      });
+      box.append(button);
+    }
+  }
+  if (result.task === "structure_dta" && result.quality?.structure) {
+    const ref = result.quality.structure;
+    box.append(element("p", `PDB ${ref.pdb_id} · ${ref.chain} 사슬 · 관측 잔기 ${ref.observed_backbones}개`, "structure-origin"));
+  }
+  if (result.task === "pose_rescoring" && result.pose_source) {
+    const source = result.pose_source;
+    const table = element("table", undefined, "methods-table pose-scores");
+    const head = table.createTHead().insertRow();
+    const originalGnina = source.engine === "GNINA";
+    for (const label of ["원본 자세", originalGnina ? "GNINA CNNaffinity (pK)" : "Vina (kcal/mol)", "RF-Score (pK)", "순위"]) {
+      const th = element("th", label); th.scope = "col"; head.append(th);
+    }
+    const body = table.createTBody();
+    for (const pose of prediction.poses) {
+      const tr = body.insertRow(), rank = prediction.ranked_source_poses.indexOf(pose.source_pose);
+      const original = pose.source_scores[originalGnina ? "CNNaffinity" : "vina_energy"];
+      for (const value of [pose.source_pose, original, pose.score?.toFixed(4) ?? pose.error?.message, rank < 0 ? "제외" : rank + 1])
+        tr.insertCell().textContent = value;
+    }
+    const compare = modalAction("원본 자세별 친화도", [table], "자세별 점수 · " + prediction.poses.length + "개");
+    compare.classList.add("pose-comparison"); box.append(compare);
+    const link = element("a", source.engine + " 원본 도킹 실행", "method-link");
+    link.href = location.pathname + "?" + new URLSearchParams({run:source.run_id});
     box.append(link);
   }
   return box;

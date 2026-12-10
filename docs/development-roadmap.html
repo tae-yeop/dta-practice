@@ -616,22 +616,22 @@ const DtaMethodMap = (() => {
     "ConPLex의 쌍별 코사인 유사도는 실행할 수 있습니다. 임베딩 색인과 전체 후보에서 상위 결과를 검색하는 기능은 계획 단계입니다.",0,4);
   add("C2","C2 · 포켓 임베딩","embedding","candidate",null,"3D 포켓–화합물 유사도",
     "표적 구조에서 포켓을 준비한 후 화합물 표현과 비교해 후보를 검색하는 경로입니다.",1,3);
-  add("D","D · 구조 기반 DTA","structure","candidate",null,"3D 표적을 반영한 DTI·DTA 예측",
-    "약물 그래프와 단백질 3D 구조를 입력으로 받아 별도의 결합 자세 생성 없이 쌍을 평가합니다.",2,3);
+  add("D","D · 구조 기반 DTA","structure","ready","CASTER-DTA","예측 pKd · 표적 구조와 사슬",
+    "약물의 2D 그래프와 등록된 단백질 사슬의 3D 좌표로 해리상수를 예측합니다.",2,3);
   add("E1","E1 · 탐색 도킹","docking","ready","GNINA / AutoDock Vina","자세별 점수와 좌표 파일",
     "등록된 수용체와 포켓에서 리간드 자세를 탐색합니다. GNINA는 CNNaffinity와 CNNscore, Vina는 도킹 에너지를 반환합니다.",3,3);
   add("E2","E2 · 생성형 도킹","docking","candidate",null,"생성한 결합 자세 후보",
     "단백질 구조와 리간드에서 결합 자세 후보를 생성하고, 자세 검증을 통과한 후보를 점수화합니다.",4,3);
   add("F","F · 복합체 공동 접힘","folding","ready","Boltz-2","예측 복합체 CIF·구조 신뢰도·모델 출력",
     "단백질 서열과 화합물로 복합체를 예측합니다. 구조와 모델 고유의 친화도 출력을 근거로 보관하고, 설계상 좌표는 자세 검증에도 전달합니다.",3,2);
-  add("G","G · 친화도 점수화","scoring","candidate",null,"검증된 자세별 점수와 순위",
-    "외부 도킹 자세나 복합체를 공통 입력으로 받는 점수화 경로입니다. 현재 Boltz-2가 자체 복합체에서 반환하는 친화도는 F 경로의 출력입니다.",3.5,5,agents.verifier);
+  add("G","G · 친화도 점수화","scoring","ready","RF-Score v1","원본 자세별 pK · 순위",
+    "저장된 Vina·GNINA 자세와 당시 수용체의 원자 접촉으로 친화도를 예측합니다. 결과에서 원본 자세 번호와 도킹 점수를 확인할 수 있습니다.",3.5,5,agents.verifier);
   add("H","H · 생물 네트워크","network","candidate",null,"네트워크 연결과 생물학적 근거",
     "화합물·표적·질병 사이의 연결을 조회해 출처와 함께 전달합니다. 현재 프로파일러의 PubChem 실험 조회와 별도로 설계된 분석 경로입니다.",4,2);
   add("I","I · 자유에너지","physics","candidate",null,"자유에너지 추정값과 불확실성",
     "정밀 비교가 필요하고 비교할 복합체와 계산 예산을 확보한 경우에 수행합니다. 추정값과 수렴 진단을 근거 통합으로 전달합니다.",3,7,agents.verifier);
-  add("poseQC","결합 자세 검증","validation","planned",null,"검증된 자세·검사 결과",
-    "탐색 도킹, 생성형 도킹, 공동 접힘에서 받은 좌표의 적합성을 검사합니다. 통과한 자세를 친화도 점수화에 넘깁니다.",3.5,4,agents.verifier);
+  add("poseQC","결합 자세 검증","validation","partial","RF-Score 입력 검사","좌표·수용체 확인과 접촉 거리 검사",
+    "저장된 탐색 도킹 자세의 좌표와 수용체를 확인하고 최근접 원자 접촉을 검사합니다. 입체화학·결합 변형 검증은 계획 단계입니다.",3.5,4,agents.verifier);
   add("precision","정밀 비교 필요?","validation","planned",null,"자유에너지 계산 여부",
     "비교할 복합체와 계산 예산을 검토해 자유에너지 계산을 요청하거나 현재 근거를 통합 단계로 반환합니다.",3.5,6,agents.verifier);
   add("integrate","근거 통합","validation","partial","모델별 결과 수집기","출처·척도·검증 상태를 갖춘 근거 묶음",
@@ -689,6 +689,7 @@ const DtaMethodMap = (() => {
   const graph = {title:"분석 경로", caption:"A–I 방법 카탈로그 · 각 방법을 선택하면 사용 조건을 볼 수 있습니다.", responsibility:"설계 책임", edges:dependencies};
 
   const purposes = {
+    structure_dta:{name:"구조 기반 친화도", model:"D", family:"D", caption:"서열이 일치하는 실험 표적 사슬과 약물 그래프로 CASTER-DTA의 pKd를 예측합니다."},
     docking:{name:"포켓 도킹", model:"E1", family:"E1", caption:"등록한 수용체와 포켓에서 GNINA 또는 Vina로 자세와 점수를 계산합니다."},
     measurements:{name:"기존 실험값", caption:"요청한 지표의 측정 기록을 확인합니다. 기록이 부족하면 조회 또는 원자료 검토로 마칩니다."},
     ranking:{name:"후보 순위", caption:"CNN과 MPNN 중 입력 조건과 예산에 맞는 모델 하나로 후보 순위를 비교합니다."},
@@ -738,6 +739,10 @@ const DtaMethodMap = (() => {
       coordinates.history = [outputLane,6];
       link("collector","harmonize");
       link("harmonize","history");
+      if (id === "docking") {
+        coordinates.G = [outputLane,7];
+        link("history","G","G",[],[.5,.5],"선택 · 저장된 자세 재점수화");
+      }
     }
     return {coordinates,edges,laneCount:2,lastDepth:Math.max(...Object.values(coordinates).map(p => p[1]))};
   }
@@ -935,6 +940,8 @@ function moduleFlowFigure(steps) {
     B: [["graph","분자 그래프 · 단백질 서열"],["workers","MPNN · CNN 회귀"],["score","원시 친화도 점수"]],
     pairScore: [["pair","화합물 · 단백질 서열"],["vectors","ConPLex 유사도 계산"],["score","상호작용 점수"]],
     E1: [["pocket","리간드 · 등록된 수용체 포켓"],["search","선택한 엔진으로 도킹"],["pose","후보 자세 · 엔진별 점수"]],
+    D: [["graph","약물 그래프 · 표적 주사슬"],["merge","CASTER-DTA 구조 특징 결합"],["score","예측 pKd"]],
+    G: [["pose","기존 도킹 자세"],["pocket","수용체와 원자 접촉 계산"],["score","RF-Score pK · 순위"]],
     F: [["pair","화합물 · 단백질 서열"],["pose","Boltz-2 복합체 예측"],["score","복합체 좌표 · IC50 예측"]],
     noCandidate: [["records","입력 조건 · 예산 · 준비 상태"],["router","실행 조건 대조"],["records","모델별 제외 사유"]],
   };

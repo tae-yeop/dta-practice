@@ -2,6 +2,12 @@
 
 function scoreMeaning({scale, endpoint}) {
   switch (scale) {
+    case "pKd":
+      return {unit:"pKd", name:"예측 해리상수의 음의 상용로그", endpoint:"Kd · 평형 해리상수",
+        text:"몰 농도로 나타낸 Kd에 −log₁₀을 적용한 예측값입니다. pKd가 1 커지면 예측 Kd는 10분의 1이 됩니다."};
+    case "rfscore_pK":
+      return {unit:"pK (RF-Score)", name:"도킹 자세의 예측 친화도", endpoint:"PDBbind 친화도 점수",
+        text:"같은 수용체에서 점수가 높은 자세를 먼저 표시합니다. 학습 자료에 여러 실험 지표가 포함되어 있어 이 점수를 개별 Kd나 IC₅₀로 환산할 수 없습니다."};
     case "vina_kcal_mol":
       return {unit:"kcal/mol", name:"도킹 에너지", endpoint:"Vina 도킹 점수",
         text:"같은 수용체와 설정에서 Vina는 도킹 에너지가 낮은 자세를 우선합니다."};
@@ -26,11 +32,12 @@ function scoreMeaning({scale, endpoint}) {
   }
 }
 
-function predictedIC50({scale, raw_value}) {
-  if (scale !== "log10_IC50_uM" || !Number.isFinite(raw_value)) return "";
-  const micromolar = 10 ** raw_value;
+function predictedConcentration({scale, raw_value}) {
+  if (!Number.isFinite(raw_value) || !["log10_IC50_uM","pKd"].includes(scale)) return "";
+  const kd = scale === "pKd";
+  const micromolar = 10 ** (kd ? 6 - raw_value : raw_value);
   if (!Number.isFinite(micromolar) || micromolar <= 0) return "";
-  return "예측 IC₅₀ ≈ " + Number(micromolar.toPrecision(3)) + " µM";
+  return (kd ? "예측 Kd ≈ " : "예측 IC₅₀ ≈ ") + Number(micromolar.toPrecision(3)) + " µM";
 }
 
 function summarizeModelRun(run) {

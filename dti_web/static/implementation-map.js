@@ -99,6 +99,8 @@ function moduleFlowFigure(steps) {
     B: [["graph","분자 그래프 · 단백질 서열"],["workers","MPNN · CNN 회귀"],["score","원시 친화도 점수"]],
     pairScore: [["pair","화합물 · 단백질 서열"],["vectors","ConPLex 유사도 계산"],["score","상호작용 점수"]],
     E1: [["pocket","리간드 · 등록된 수용체 포켓"],["search","선택한 엔진으로 도킹"],["pose","후보 자세 · 엔진별 점수"]],
+    D: [["graph","약물 그래프 · 표적 주사슬"],["merge","CASTER-DTA 구조 특징 결합"],["score","예측 pKd"]],
+    G: [["pose","기존 도킹 자세"],["pocket","수용체와 원자 접촉 계산"],["score","RF-Score pK · 순위"]],
     F: [["pair","화합물 · 단백질 서열"],["pose","Boltz-2 복합체 예측"],["score","복합체 좌표 · IC50 예측"]],
     noCandidate: [["records","입력 조건 · 예산 · 준비 상태"],["router","실행 조건 대조"],["records","모델별 제외 사유"]],
   };

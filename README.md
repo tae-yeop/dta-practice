@@ -133,6 +133,19 @@ DeepPurpose의 전체 의존성에는 이 CNN/MPNN 추론에 쓰지 않는 train
 
 ConPLex는 `.venv-conplex`, Boltz-2는 `.venv-boltz2`에서 실행한다. 공통 도구는 기존 `.venv`로 호출하고 전용 subprocess에 추론을 위임한다. 설치·공식 가중치 준비 방법은 [ConPLex](docs/conplex.md), [Boltz-2](docs/boltz2.md)를 따른다. 예측 중 다운로드나 원격 MSA 요청은 하지 않는다.
 
+### 구조 기반 DTA와 도킹 자세 재점수화
+
+모델 선택에서 **구조 기반 친화도 (pKd)**를 선택하면 CASTER-DTA가 약물의 2D 그래프와 표적 사슬의 주사슬 좌표를 사용한다. 현재 로컬 구조 카탈로그의 다섯 표적을 지원한다. 결과에 PDB ID, 사슬, 관측 잔기 수와 pKd를 기록한다. 환산한 예측 Kd는 실험·예측 근거 비교에서 확인할 수 있다. [CASTER-DTA 체크포인트](https://github.com/rachitk/caster-dta/tree/2fbe7a46b968184589984a34cf7966a75e9d53b3/pretrained_model_downstream)
+
+Vina 또는 GNINA 결과 카드의 **이 자세로 친화도 계산**은 저장된 수용체와 리간드 자세를 RF-Score v1에 전달한다. **자세별 점수**에서 원본 자세 번호, 원래 점수, 예측 pK와 순위를 확인할 수 있다. 초기 설정 시 공개 PDBbind 2016 refined 자료에서 core 세트를 제외한 3,767개 복합체의 접촉 특징과 친화도 라벨로 모델을 학습한다. 추론 중에는 저장된 모델을 사용한다. 자세 검사는 좌표·원소·수용체와 최근접 접촉 거리를 다룬다. [ODDT RF-Score](https://github.com/oddt/oddt/blob/65fd6410cb2cdf50ebc399862339ed7d91ced66e/oddt/scoring/functions/RFScore.py)
+
+```powershell
+uv pip install --python .venv/Scripts/python.exe -r requirements/models/caster.txt
+.venv/Scripts/python.exe -m dti_tool prepare-model --model CASTER_DTA
+.venv/Scripts/python.exe -m dti_tool prepare-model --model RFScore
+.venv/Scripts/python.exe -m dti_tool rescore --id <원본_실행_ID> --engine Vina
+```
+
 ## CLI와 Python 호출
 
 요청 JSON:

@@ -14,17 +14,27 @@ test("purpose views separate evidence-only exits from one-model predictions", ()
     interaction:["noCandidate","pairScore"],
     pose:["routeEnd","F"],
     ic50_prediction:["noCandidate","F"],
-    docking:["noCandidate","E1"]
+    docking:["noCandidate","E1"],
+    structure_dta:["noCandidate","D"]
   };
   assert.deepEqual(Object.keys(map.purposes).sort(),Object.keys(expected).sort());
   for (const [purpose, choices] of Object.entries(expected)) {
     const {edges} = map.layout(purpose,false);
     const next = id => Array.from(edges.filter(e => e.from === id),e => e.to).sort();
-    assert.deepEqual(next("profile"),["router"]);
-    assert.deepEqual(next("router"),choices.sort());
-    for (const id of choices) {
-      assert.deepEqual(next(id),["routeEnd","noCandidate"].includes(id) ? [] : ["collector"]);
+    if (purpose === "measurements") {
+      assert.deepEqual(next("profile"),["database","router"]);
+      assert.deepEqual(next("database"),["router"]);
+      assert.deepEqual(next("router"),["routeEnd"]);
+      assert.deepEqual(next("routeEnd"),[]);
+      continue;
     }
+    const [stop, ...models] = choices;
+    assert.deepEqual(next("profile"),["router"]);
+    assert.deepEqual(next("router"),[stop,"workers"].sort());
+    assert.deepEqual(next(stop),[]);
+    assert.deepEqual(next("workers"),models.sort());
+    for (const model of models) assert.deepEqual(next(model),["collector"]);
+    assert.deepEqual(next("history"),purpose === "docking" ? ["G"] : []);
   }
 });
 

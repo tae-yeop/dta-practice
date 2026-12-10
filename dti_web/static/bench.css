@@ -163,6 +163,10 @@ button:focus-visible,a:focus-visible,select:focus-visible,textarea:focus-visible
 .model-findings .model-result {padding-inline:12px;border-radius:7px}
 .result-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
 .output-panel .model-result {background:#fafbf8}
+.model-result>.structure-origin,.model-result>.pose-rescore {grid-column:1/-1;font-size:12px;justify-self:start}
+.model-result>.pose-rescore {background:transparent;padding:4px 0}
+.model-result>.pose-comparison {grid-column:1/-1;grid-row:auto;justify-self:start}
+.modal-body .pose-scores {min-width:0}
 .result-footer {flex-wrap:wrap}
 .info-modal::backdrop {background:rgb(20 35 30 / .47)}
 
