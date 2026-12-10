@@ -17,7 +17,8 @@ button:disabled {opacity:.6;cursor:wait}
 .brand {display:inline-flex;align-items:center;gap:8px;font-size:21px;font-weight:720;letter-spacing:-.06em}
 .workbench {padding-left:15px;border-left:1px solid var(--line);color:var(--muted);font:23px/1 Instrument,Georgia,serif}
 .header-tool,.library {font-size:13px;font-weight:600}
-.header-tool {margin-left:auto;background:none;border:0;padding:8px 0}
+.header-tool {background:none;border:0;padding:8px 0}
+.mast .header-tool:first-of-type {margin-left:auto}
 .library:hover,.header-tool:hover,.legacy:hover strong {text-decoration:underline;text-underline-offset:3px}
 main {padding:32px 0 50px}
 .cover {border-radius:14px;display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);align-items:center;gap:clamp(24px,4vw,60px);padding:clamp(26px,3.6vw,48px);background:#19352c;color:#f5f5e9}
@@ -107,6 +108,7 @@ form .primary {display:block;margin:18px 0 0 auto}
   .mast .workbench {display:none}
 }
 @media(max-width:380px){
+  .mast {width:calc(100% - 20px);height:auto;min-height:52px;flex-wrap:wrap;gap:2px 8px}
   .steps small {display:none}
   .label-detail {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
   .mast a,.header-tool {white-space:nowrap}

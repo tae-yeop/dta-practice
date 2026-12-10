@@ -116,13 +116,17 @@ resource.addEventListener("close", () => {
   modelRequest?.abort();
   byId("resource-body").replaceChildren();
 });
-byId("show-flow").addEventListener("click", () => {
+function showDiagram(title, view) {
   modelRequest?.abort();
-  byId("resource-title").textContent = "분석 파이프라인";
+  byId("resource-title").textContent = title;
   resource.classList.add("map");
   resource.showModal();
-  byId("resource-body").replaceChildren(document.createElement("dta-pipeline"));
-});
+  const diagram = document.createElement("dta-pipeline");
+  if (view) diagram.setAttribute("view", view);
+  byId("resource-body").replaceChildren(diagram);
+}
+byId("show-flow").addEventListener("click", () => showDiagram("분석 파이프라인"));
+byId("show-evaluation").addEventListener("click", () => showDiagram("시스템 평가", "study"));
 byId("show-models").addEventListener("click", async () => {
   modelRequest?.abort();
   const body = byId("resource-body");

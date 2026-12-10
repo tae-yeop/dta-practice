@@ -932,6 +932,11 @@ for (const [selector, title] of [["#model-methods", "모델별 예측 방법"], 
   tools.append(modalAction(title, () => [...panel.childNodes]));
 }
 tools.append(modalAction("에이전트 사용 안내", () => [...document.querySelector(".agent-help > div[hidden]").childNodes]));
+tools.append(modalAction("시스템 평가", () => {
+  const diagram = document.createElement("dta-pipeline");
+  diagram.setAttribute("view", "study");
+  return [diagram];
+}));
 document.querySelector(".rail-resources").append(tools);
 const inputHelp = element("div");
 inputHelp.append(modalAction("입력 안내", () => {

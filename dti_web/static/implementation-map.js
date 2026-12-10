@@ -75,7 +75,7 @@ function moduleFlowFigure(steps) {
     checks: stage("추가 검사 수행", "planned", null, verifier, "추가 근거·검사 실패 또는 예산 소진 사유",
       "선택한 도구를 호출하고 검증 결과를 오케스트레이터에 돌려줍니다. 종료 조건을 충족하면 추가 호출을 멈춥니다."),
     fusion: stage("예측 결합·구간 보정", "planned", null, orchestrator, "통합값·예측구간 또는 보류 사유",
-      "비교 가능한 값에 오프라인에서 고정한 결합·보정 정책을 적용합니다. 근거가 부족하거나 적용 범위를 벗어나면 보고를 보류합니다."),
+      "비교 가능한 값에 시스템 평가에서 정한 결합·보정 정책을 적용합니다. 근거가 부족하거나 적용 범위를 벗어나면 보고를 보류합니다."),
     report: stage("최종 보고·보류", "planned", null, orchestrator, "예측·근거·불확실성 또는 보류 결정",
       "실험 근거, 모델별 결과와 적용 범위, 검증 이력을 함께 보고합니다. 판단을 보류할 때에는 해결되지 않은 조건을 기록합니다."),
     split: stage("실험 데이터 분할", "planned", null, research, "학습·검증·보정·평가 세트",
@@ -149,7 +149,7 @@ function moduleFlowFigure(steps) {
       ]
     },
     study: {
-      title: "오프라인 평가", caption: "연구·평가 실행기 담당 · 설계 단계", responsibility: "담당",
+      title: "시스템 평가", caption: "독립된 실험 데이터로 모델의 예측 오차와 에이전트 구성별 정확도·계산 비용을 비교합니다.", responsibility: "담당",
       positions: {split:cell(0,0,0,0), domain:cell(1,0,1,0), calibrate:cell(2,0,1,1), evaluate:cell(3,0,0,1)},
       edges: [wire("split","domain"), wire("domain","calibrate"), wire("calibrate","evaluate")]
     }
@@ -187,8 +187,10 @@ function moduleFlowFigure(steps) {
   class PipelineDiagram extends HTMLElement {
     connectedCallback() {
       this.graphId = "pipeline-" + (++instances);
-      this.overview = this.getAttribute("view") === "current";
-      this.mode = this.overview ? "current" : "methods";
+      const view = this.getAttribute("view");
+      this.overview = view === "current";
+      const evaluation = view === "study";
+      this.mode = evaluation ? "study" : this.overview ? "current" : "methods";
       this.direction = "vertical";
       this.methodFocus = this.getAttribute("view") === "all" ? "all" : "ranking";
       this.compact = this.clientWidth < 760;
@@ -196,8 +198,8 @@ function moduleFlowFigure(steps) {
       this.switches = html("div", undefined, "pipe-switches");
       this.switches.setAttribute("role", "group");
       this.switches.setAttribute("aria-label", "파이프라인 보기");
-      for (const [id, graph] of Object.entries(graphs)) {
-        const button = html("button", graph.title);
+      for (const id of ["methods", "design", "current"]) {
+        const button = html("button", graphs[id].title);
         button.type = "button";
         button.dataset.mode = id;
         button.onclick = () => { this.mode = id; this.render(); };
@@ -205,8 +207,12 @@ function moduleFlowFigure(steps) {
       }
       const legend = html("div", undefined, "pipe-legend");
       legend.append(html("b", "모듈 상태"));
-      for (const [state, name] of Object.entries(statuses)) legend.append(html("span", name, state));
-      header.append(this.switches, legend);
+      const states = evaluation ? new Set(Object.keys(graphs.study.positions).map(id => modules[id].state)) : null;
+      for (const [state, name] of Object.entries(statuses)) {
+        if (!states || states.has(state)) legend.append(html("span", name, state));
+      }
+      if (!evaluation) header.append(this.switches);
+      header.append(legend);
       this.methodControls = html("div", undefined, "pipe-method-controls");
       const pathLabel = html("label","경로 선택");
       this.pathSelect = html("select");
@@ -275,7 +281,8 @@ function moduleFlowFigure(steps) {
         const r = this.detail.getBoundingClientRect();
         if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) this.detail.close();
       };
-      if (this.overview) this.replaceChildren(this.board, this.detail);
+      if (evaluation) this.replaceChildren(header, this.caption, this.board, this.detail);
+      else if (this.overview) this.replaceChildren(this.board, this.detail);
       else this.replaceChildren(header, this.methodControls, this.owners, this.caption, this.board, this.detail);
       this.render();
       this.observer = new ResizeObserver(([entry]) => {
