@@ -78,6 +78,8 @@ def _assay_context(name, organism):
     changes = re.findall(r"\b([acdefghiklmnpqrstvwy])\d{1,4}([acdefghiklmnpqrstvwy])\b", text)
     if re.search(r"mutant|mutated|variant", text) or any(before != after for before, after in changes):
         return "variant_mentioned"
+    # The assay title can name the bacterial expression host alongside the target.
+    text = re.sub(r"\b(?:expressed|produced)\s+in\s+(?:escherichia coli|e\.\s*coli)\b", "", text)
     species = {"homo sapiens": ("human", "homo sapiens"), "mus musculus": ("mouse", "murine", "mus musculus"),
                "bos taurus": ("bovine", "bos taurus"), "rattus norvegicus": ("rat", "rattus norvegicus"),
                "escherichia coli": ("escherichia coli", "e. coli")}
@@ -104,15 +106,25 @@ def _assays(profile, cid, accession, organism):
         targets_by_sample[r["AID"], r["SID"]].add(r.get("Target Accession"))
         if r["CID"] == str(cid) and r.get("Target Accession") == accession:
             rows.append(r)
-    # Inspect original result tables to retain qualifiers and SID, including '>' / '<'.
+    # Reserve a detail lookup per endpoint before filling the budget in summary order.
+    # Only the original result tables provide the SID-specific value and qualifier.
     rows.sort(key=lambda r: not bool(r.get("Activity Value [uM]")))
     assays = defaultdict(list)
+    representatives = {}
     for row in rows:
         assays[row["AID"]].append(row)
+        endpoint = row.get("Activity Name")
+        if (endpoint in ("Kd", "Ki", "IC50", "EC50") and endpoint not in representatives
+                and row.get("Activity Value [uM]") and not row.get("Panel Member ID")
+                and len(targets_by_sample[row["AID"], row["SID"]]) == 1
+                and _assay_context(row.get("Assay Name"), organism) == "species_supported"):
+            representatives[endpoint] = row["AID"]
+    review_order = dict.fromkeys([*representatives.values(), *assays])
+    review_ids = set(list(review_order)[:MAX_ASSAYS])
     records = []
-    for index, (aid, samples) in enumerate(assays.items()):
+    for aid, samples in assays.items():
         source = f"{PUG}/assay/aid/{int(aid)}/CSV?cid={int(cid)}"
-        details = _read(source, tabular=True) if index < MAX_ASSAYS else []
+        details = _read(source, tabular=True) if aid in review_ids else []
         for row in samples:
             record = {"aid": aid, "cid": cid, "sid": row["SID"], "accession": accession,
                       "assay": row.get("Assay Name"), "outcome": row.get("Activity Outcome"),

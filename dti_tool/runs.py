@@ -53,7 +53,7 @@ def append_event(run_id, event, component, message, **details):
         handle.flush()
 
 
-def create_run(arguments, source="cli", use_skill=False, plan=None, *, final_task=None, project_id=None):
+def create_run(arguments, source="cli", use_skill=False, plan=None, *, final_task=None, project_id=None, judge_settings=None):
     if source not in SOURCES:
         raise ValueError("Unknown request source.")
     if final_task and plan is not None:
@@ -66,14 +66,18 @@ def create_run(arguments, source="cli", use_skill=False, plan=None, *, final_tas
     append_event(run_id, "request.received", source, "예측 요청을 접수했습니다.", source=source)
     if plan is not None:
         write_json(folder / "routing.json", plan)
-        append_event(run_id, "route.selected", "router", plan["reason"], purpose=plan["purpose"],
-                     selected_models=plan["selected_models"], budget_seconds=plan["budget_seconds"])
+        for route in plan.get("routes", [plan]):
+            append_event(run_id, "route.selected", "router", route["reason"], purpose=route["purpose"],
+                         action=route["action"], selected_models=route["selected_models"],
+                         budget_seconds=route["budget_seconds"], endpoint=route.get("endpoint"))
     metadata = {"run_id": run_id, "source": source, "status": "queued",
                 "created_at": now(), "finished_at": None, "use_skill": use_skill}
     if project_id is not None:
         metadata["project_id"] = project_id
     if final_task is not None:
         metadata["final_task"] = final_task
+    if judge_settings is not None:
+        metadata["judge_settings"] = judge_settings
     write_json(folder / "run.json", metadata)
     return metadata
 
@@ -176,6 +180,28 @@ def _execute_run(run_id, task, blind):
                          "입력 프로파일을 저장했습니다." if valid else "입력 검사에서 오류를 발견했습니다.",
                          name="profile_input", pair_id=profile.get("pair_id"), artifact="input-profile.json",
                          error_code=profile.get("error", {}).get("code"))
+        preparation_errors = {}
+        if not task and profile and profile["status"] == "success" and (folder / "routing.json").exists():
+            from .models import ToolError
+            from .pocket_setup import prepare_pocket
+            saved = read_json(folder / "routing.json")
+            for route in saved.get("routes", [saved]):
+                if route.get("purpose") != "docking" or not route.get("prepare_pocket"):
+                    continue
+                append_event(run_id, "pocket.started", "pocket", "도킹용 실험 구조와 포켓을 준비합니다.")
+                matches = profile["catalog"].get("protein", {}).get("matches", [])
+                try:
+                    pocket = prepare_pocket(profile["protein"]["sequence_used"], online=True,
+                                            accession=matches[0]["accession"] if len(matches) == 1 else None)
+                except Exception as exc:
+                    issue = exc if isinstance(exc, ToolError) else ToolError("POCKET_PREPARATION_FAILED", str(exc))
+                    preparation_errors.update(dict.fromkeys(route["selected_models"], issue))
+                    append_event(run_id, "pocket.failed", "pocket", str(issue), error_code=issue.code)
+                else:
+                    append_event(run_id, "pocket.completed", "pocket", "도킹 포켓 준비 완료 · " + pocket["site"],
+                                 site=pocket["site"], source=pocket["source"], receptor_sha256=pocket["receptor_sha256"])
+                    profile = profile_input(arguments["smiles"], arguments["protein_sequence"])
+                    write_json(folder / "input-profile.json", profile)
         plan = None
         if task.get("purpose") and profile and profile["status"] == "success":
             from .router import route_models
@@ -198,7 +224,8 @@ def _execute_run(run_id, task, blind):
         else:
             append_event(run_id, "tool.started", "tool", "predict_dta 도구를 호출했습니다.", name="predict_dta",
                          selection={key: arguments[key] for key in ("model", "models") if isinstance(arguments, dict) and key in arguments})
-            result = execute_tool(arguments, on_model_event=model_event)
+            options = {"preparation_errors": preparation_errors} if preparation_errors else {}
+            result = execute_tool(arguments, on_model_event=model_event, **options)
             append_event(run_id, {"success": "tool.completed", "partial": "tool.partial", "error": "tool.failed"}[result["status"]], "tool",
                          "일부 모델의 예측을 완료했습니다." if result["status"] == "partial" else
                          "예측을 완료했습니다." if result["status"] == "success" else result["error"]["message"],
@@ -246,8 +273,10 @@ def get_run(run_id):
             pass  # A reader can catch the last line before its writer flushes.
     result = read_json(folder / "result.json") if (folder / "result.json").exists() else None
     if result is not None and "harmonized" not in result:
+        frozen = folder / "final-harmonized.json"
         snapshot = folder / "input-profile.json"
-        result["harmonized"] = harmonize(result, read_json(snapshot) if snapshot.is_file() else None)
+        result["harmonized"] = (read_json(frozen) if frozen.is_file()
+                                else harmonize(result, read_json(snapshot) if snapshot.is_file() else None))
     decision_path = folder / "final-decision.json"
     return {**metadata, "request": read_json(folder / "request.json"), "events": events, "result": result,
             **({"final_decision": read_json(decision_path)} if decision_path.is_file() else {})}

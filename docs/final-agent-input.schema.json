@@ -1,14 +1,16 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "TOOL final decision input for the 1 µM Kd task",
+  "title": "Interaction evidence synthesis and secondary Kd cutoff",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "mode", "evidence_policy", "task", "sample", "profile", "steps", "measurements"],
+  "required": ["schema_version", "mode", "evidence_policy", "task", "sample", "profile", "steps", "measurements", "structures", "review_groups"],
   "properties": {
-    "schema_version": {"const": "1.0"},
+    "schema_version": {"const": "1.2"},
     "mode": {"const": "TOOL"},
     "evidence_policy": {"enum": ["blind", "with_assays"]},
-    "task": {"const": {"endpoint": "Kd", "operator": "<=", "threshold": 1000, "unit": "nM"}},
+    "task": {"const": {"primary": "interaction_synthesis", "endpoint": "Kd", "operator": "<=", "threshold": 1000, "unit": "nM"}},
+    "review_groups": {"type": "object", "propertyNames": {"enum": ["Kd", "Ki", "IC50", "EC50", "experimental_complex", "pose", "ranking", "interaction_score"]},
+      "additionalProperties": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[emx][0-9]+$"}}},
     "sample": {
       "type": "object", "additionalProperties": false,
       "required": ["sample_id", "ligand_smiles", "protein_sequence"],
@@ -27,12 +29,24 @@
       }
     },
     "steps": {"type": "array", "items": {"$ref": "#/$defs/step"}},
+    "structures": {"type": "array", "items": {"$ref": "#/$defs/structure"}},
     "measurements": {"type": "array", "items": {"$ref": "#/$defs/measurement"}}
   },
   "if": {"properties": {"evidence_policy": {"const": "blind"}}},
-  "then": {"properties": {"measurements": {"maxItems": 0}}},
+  "then": {"properties": {"measurements": {"maxItems": 0}, "structures": {"maxItems": 0}, "steps": {"items": {"not": {"required": ["pocket_source"]}}}}},
   "$defs": {
     "id": {"type": "string", "pattern": "^[a-z][0-9]+$"},
+    "structure": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "pdb_id", "chain", "ccd", "source", "ligand_match", "construct_status"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^x[0-9]+$"},
+        "pdb_id": {"type": "string", "minLength": 1}, "chain": {"type": "string", "minLength": 1},
+        "ccd": {"type": "string", "minLength": 1}, "source": {"type": "string", "minLength": 1},
+        "ligand_match": {"enum": ["exact_inchikey", "catalog_compound"]},
+        "construct_status": {"enum": ["verified", "modified", "not_verified"]}
+      }
+    },
     "step": {
       "type": "object", "additionalProperties": false,
       "required": ["id", "tool", "status", "reason", "observations"],
@@ -40,10 +54,16 @@
         "id": {"$ref": "#/$defs/id"},
         "tool": {"enum": ["CNN_CNN_BindingDB", "MPNN_CNN_BindingDB", "ConPLex_v1_BindingDB", "Boltz2", "GNINA", "Vina", "CASTER_DTA", "RFScore"]},
         "status": {"enum": ["success", "failed", "skipped"]},
-        "reason": {"enum": [null, "not_selected", "input_unsupported", "no_registered_pocket", "budget_exceeded", "runtime_unavailable", "execution_failed", "invalid_output"]},
+        "reason": {"enum": [null, "not_selected", "input_unsupported", "no_registered_pocket", "pocket_structure_required", "pocket_site_required", "pocket_lookup_failed", "pocket_preparation_failed", "budget_exceeded", "runtime_unavailable", "execution_failed", "invalid_output"]},
         "observations": {"type": "array", "items": {"$ref": "#/$defs/observation"}},
         "pose_count": {"type": "integer", "minimum": 1},
-        "flags": {"type": "array", "uniqueItems": true, "items": {"enum": ["domain_unassessed", "input_warning", "endpoint_unverified", "rigid_receptor", "construct_unverified", "training_overlap_unknown"]}}
+        "pose_source_engine": {"enum": ["Vina", "GNINA"]},
+        "pocket_source": {
+          "type": "object", "additionalProperties": false, "required": ["pdb_id", "chain", "reference_ligand"],
+          "properties": {"pdb_id": {"type": "string"}, "chain": {"type": "string"}, "reference_ligand": {"type": "string"},
+                         "structure_id": {"type": "string", "pattern": "^x[0-9]+$"}}
+        },
+        "flags": {"type": "array", "uniqueItems": true, "items": {"enum": ["domain_unassessed", "input_warning", "endpoint_unverified", "rigid_receptor", "construct_unverified", "training_overlap_unknown", "experimental_ligand_defined_site", "pocket_metal_retained"]}}
       },
       "allOf": [
         {"if": {"properties": {"tool": {"const": "CASTER_DTA"}}},
@@ -99,6 +119,8 @@
         "id": {"$ref": "#/$defs/id"},
         "source": {"type": "string", "minLength": 1},
         "endpoint": {"enum": ["Kd", "Ki", "IC50", "EC50"]},
+        "assay_name": {"type": "string", "minLength": 1},
+        "pmid": {"type": "string", "pattern": "^[0-9]+$"},
         "relation": {"enum": ["=", "<", "<=", ">", ">=", "~"]},
         "value": {"type": "number", "exclusiveMinimum": 0},
         "unit": {"enum": ["M", "mM", "uM", "µM", "μM", "nM", "pM"]},

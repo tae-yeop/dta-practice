@@ -25,6 +25,8 @@ def blind_run(monkeypatch):
 
 def abstention():
     return {"mode": "TOOL", "sample_id": "pilot-1", "evidence_policy": "blind", "final_prediction": "ABSTAIN",
+            "interaction": {"status": "INSUFFICIENT", "summary": "관측값 없음", "evidence_ids": [],
+                            "model_summary": None, "experimental_summary": None, "assessments": {}},
             "tentative_prediction": None, "binding_score": None, "confidence_score": None,
             "supporting_evidence_ids": [], "contradicting_evidence_ids": [],
             "missing_information": ["No scored model"], "abstain_reason": "No model fit the runtime budget."}
@@ -152,3 +154,94 @@ def test_reviewed_pockets(monkeypatch, tmp_path):
     runs.write_json(path, {**pocket, "size": [3]*3})
     with blind_pockets([manifest]), pytest.raises(ToolError):
         load_pocket(seq)
+
+
+def test_experimental_complex_and_pose_reuse_are_pair_scoped():
+    public = {"status": "matched", "pair_id": "pair", "accession": "P00001",
+              "records": [{"pdb_id": "1ABC", "chain": "A", "ccd": "LIG", "accession": "P00001",
+                           "source_url": "https://www.rcsb.org/structure/1ABC", "match": "ligand_contact_on_mapped_target"}]}
+    profile = {"public_evidence": {"structures": public}, "pair_id": "pair"}
+    pocket = {"pdb_id": "1ABC", "chain": "A", "reference_ligand": "LIG", "site_method": "experimental_ligand_contacts"}
+    vina = {"requested_model": "Vina", "status": "success", "quality": {"pocket": pocket},
+            "prediction": {"scale": "vina_kcal_mol", "poses": [{"vina_energy": -6.0}]}}
+    args = {"smiles": "CCO", "protein_sequence": "ACD"}
+    saved = {"request": args, "result": {"input_profile": {"pair_id": "pair"}, "harmonized": {"rows": []}, "results": [vina]}}
+    def assemble(policy="with_assays"):
+        return final.assemble(saved, profile, {}, "pilot-1", policy)[0]
+
+    packet = assemble()
+    assert packet["structures"][0]["ligand_match"] == "exact_inchikey"
+    assert packet["steps"][0]["pocket_source"]["structure_id"] == packet["structures"][0]["id"]
+    pocket["reference_ligand"] = "OTHER"
+    assert "structure_id" not in assemble()["steps"][0]["pocket_source"]
+    blind = assemble("blind")
+    assert not blind["structures"] and "pocket_source" not in blind["steps"][0]
+    public["pair_id"] = "different"
+    assert not assemble()["structures"]
+
+    decision = {**abstention(), "evidence_policy": "with_assays",
+                "interaction": {"status": "OBSERVED", "summary": "복합체 실험", "evidence_ids": ["x1"],
+                                "model_summary": "재도킹", "experimental_summary": "실험 복합체",
+                                "assessments": {"experimental_complex": {"weight": "supports", "summary": "복합체", "evidence_ids": ["x1"]},
+                                                "pose": {"weight": "context", "summary": "참조 포켓", "evidence_ids": ["e1"]}}}}
+    record = {"packet": packet, "output_schema": final.schema("output")}
+    final.validate_decision(decision, record)
+    for ids in ([], ["e1"], ["x2"]):
+        with pytest.raises(ValueError):
+            final.validate_decision({**decision, "interaction": {**decision["interaction"], "evidence_ids": ids}}, record)
+    with pytest.raises(ValueError):
+        final.validate_decision({**decision, "supporting_evidence_ids": ["x1"]}, record)
+
+
+def test_upgrade_archived_review_preserves_original_and_reuses_child(monkeypatch):
+    args = {"smiles": "CCO", "protein_sequence": "ACD"}
+    parent = runs.create_run(args, project_id="project")["run_id"]
+    folder = runs.run_dir(parent)
+    runs.write_json(folder / "input-profile.json", {"pair_id": "pair", "compound": {}, "protein": {"sequence_used": "ACD"}})
+    runs.finish_run(parent, {"status": "success", "input_profile": {"pair_id": "pair"}, "results": []})
+    original = {"decision": {"sample_id": "pilot-1", "evidence_policy": "with_assays", "final_prediction": "ABSTAIN"}}
+    runs.write_json(folder / "final-decision.json", original)
+    monkeypatch.setattr(profiler, "catalog_matches", lambda *args: {"status": "queried"})
+    child = final.upgrade_judgment(parent)
+    assert final.upgrade_judgment(parent) == child != parent
+    assert runs.read_json(folder / "final-decision.json") == original
+    assert runs.get_run(child)["project_id"] == "project"
+    assert runs.read_json(runs.run_dir(child) / "final-input.json")["packet"]["schema_version"] == "1.2"
+
+
+def test_functional_evidence_can_support_interaction_with_unresolved_kd():
+    groups = {"Ki": ["m1"], "IC50": ["m2", "e1"]}
+    packet = {"sample": SAMPLE, "mode": "TOOL", "evidence_policy": "with_assays", "review_groups": groups,
+              "steps": [{"observations": [{"id": "e1"}]}], "structures": [],
+              "measurements": [{"id": "m1", "endpoint": "Ki"}, {"id": "m2", "endpoint": "IC50"}]}
+    reviews = {axis: {"weight": "supports", "summary": axis, "evidence_ids": ids} for axis, ids in groups.items()}
+    interaction = {"status": "SUPPORTED", "summary": "기능적 상호작용 지지", "model_summary": "예측 억제 농도",
+                   "experimental_summary": "억제 활성 관찰", "evidence_ids": ["m1", "m2"], "assessments": reviews}
+    decision = {**abstention(), "interaction": interaction, "evidence_policy": "with_assays"}
+    record = {"packet": packet, "output_schema": final.schema("output")}
+    final.validate_decision(decision, record)
+    for patch in ({"assessments": {"Ki": reviews["Ki"]}},
+                  {"assessments": {**reviews, "IC50": {**reviews["IC50"], "evidence_ids": ["m2"]}}},
+                  {"status": "OBSERVED"}, {"status": "CONFLICTING"}, {"model_summary": None}):
+        with pytest.raises(ValueError):
+            final.validate_decision({**decision, "interaction": {**interaction, **patch}}, record)
+
+
+def test_blind_review_upgrades_without_opening_public_sources(monkeypatch):
+    rid, record = blind_run(monkeypatch)
+    folder = runs.run_dir(rid)
+    # Completed v1.1 reviews retain the frozen schema used to accept the response.
+    old = record["output_schema"]["properties"]["interaction"]
+    for key in ("assessments", "model_summary", "experimental_summary"):
+        old["required"].remove(key)
+        del old["properties"][key]
+    record["packet"].pop("review_groups")
+    record["packet"]["schema_version"] = "1.1"
+    reply = abstention()
+    reply["interaction"] = {"status": "INSUFFICIENT", "summary": "근거 부족", "evidence_ids": []}
+    final.validate_decision(reply, record)
+    runs.write_json(folder / "final-decision.json", {"decision": reply})
+    child = final.upgrade_judgment(rid)
+    packet = runs.read_json(runs.run_dir(child) / "final-input.json")["packet"]
+    assert packet["evidence_policy"] == "blind" and packet["sample"] == record["packet"]["sample"]
+    assert not packet["review_groups"] and not packet["measurements"] and not packet["structures"]

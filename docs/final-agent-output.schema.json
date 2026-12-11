@@ -3,8 +3,23 @@
   "title": "TOOL sample decision",
   "type": "object",
   "additionalProperties": false,
-  "required": ["sample_id", "mode", "evidence_policy", "tentative_prediction", "binding_score", "confidence_score", "final_prediction", "supporting_evidence_ids", "contradicting_evidence_ids", "missing_information", "abstain_reason"],
+  "required": ["sample_id", "mode", "evidence_policy", "interaction", "tentative_prediction", "binding_score", "confidence_score", "final_prediction", "supporting_evidence_ids", "contradicting_evidence_ids", "missing_information", "abstain_reason"],
   "properties": {
+    "summary": {"type": "string", "pattern": "\\S"},
+    "interaction": {
+      "type": "object", "additionalProperties": false, "required": ["status", "summary", "evidence_ids", "model_summary", "experimental_summary", "assessments"],
+      "properties": {
+        "status": {"enum": ["OBSERVED", "SUPPORTED", "CONFLICTING", "EVIDENCE_AGAINST", "INSUFFICIENT"]},
+        "summary": {"type": "string", "pattern": "\\S"},
+        "model_summary": {"type": ["string", "null"], "pattern": "\\S"},
+        "experimental_summary": {"type": ["string", "null"], "pattern": "\\S"},
+        "assessments": {"type": "object", "propertyNames": {"enum": ["Kd", "Ki", "IC50", "EC50", "experimental_complex", "pose", "ranking", "interaction_score"]},
+          "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["weight", "summary", "evidence_ids"],
+            "properties": {"weight": {"enum": ["supports", "against", "mixed", "context"]}, "summary": {"type": "string", "pattern": "\\S"},
+              "evidence_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[emx][0-9]+$"}}}}},
+        "evidence_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[emx][0-9]+$"}}
+      }
+    },
     "sample_id": {"type": "string", "minLength": 1},
     "mode": {"const": "TOOL"},
     "evidence_policy": {"enum": ["blind", "with_assays"]},

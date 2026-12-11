@@ -38,10 +38,15 @@ Use purpose `structure_dta` for pose-free Kd prediction. Record the PDB ID, chai
 
 Use purpose `docking` when the user requests pocket-based scoring. Read the selected engine and pocket eligibility. A matched target structure by itself does not define a search box. The reference ligand defines the pocket in the bundled A2A example. Record its identity and the experimental construct when interpreting the result. [Docking setup](../../docs/docking.md)
 
+For an unregistered pocket, the workbench can schedule receptor preparation before docking. Offline CLI setup with a bundled site uses `python scripts/prepare_docking_pocket.py --input pair.json`. Use `--online` for an explicitly requested RCSB lookup, or supply `--cif`, `--chain` and `--ligand` for a known binding site. Record the reference ligand, receptor and site when reporting the score. A site defined by the test ligand supports redocking evaluation. Blind runs require an independently approved pocket.
+
 Read `result.harmonized` for source-tagged observations, original values and comparison exclusions. A scale group shares endpoint and units. Review assay context and qualifiers before comparing a prediction with a measurement. Bounds and approximations are not exact observations. Keep CNNaffinity, pose quality and Vina energy separate from measured endpoints. For saved runs use `python -m dti_tool harmonize --id <run_id>`; this reads the original snapshot without rerunning models or fetching assays.
 
-For a TOOL experiment on Kd ≤ 1 µM, start with `python -m dti_tool final run`
-and the experiment's evidence policy. Start blind profiling and routing inside
+For a TOOL interaction review, start with `python -m dti_tool final run`
+and the experiment's evidence policy. Report the interaction synthesis first,
+including measured and predicted endpoints, structural evidence, and model
+limitations. Use the separate Kd ≤ 1 µM fields for the affinity benchmark.
+Start blind profiling and routing inside
 that command. Give the final judge only the two prepared messages in a fresh
 session with tools disabled. Preserve the sample ID and input digest for
 submission. [Final decision protocol](../../docs/final-agent-io.md)

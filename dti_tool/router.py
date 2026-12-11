@@ -22,7 +22,7 @@ def route_error(message, code="INVALID_ARGUMENT"):
     return {"tool": "route_models", "status": "error", "error": {"code": code, "message": message}}
 
 
-def execute_route(arguments, profile=None):
+def execute_route(arguments, profile=None, *, allow_pocket_setup=False):
     from .profiler import execute_profile
     schema = route_schema()["inputSchema"]
     if (not isinstance(arguments, dict) or not set(schema["required"]) <= arguments.keys()
@@ -30,7 +30,36 @@ def execute_route(arguments, profile=None):
         return route_error("smiles, protein_sequence, purpose 및 선택 항목 endpoint, budget_seconds를 확인하세요.")
     if profile is None:
         profile = execute_profile({key: arguments[key] for key in ("smiles", "protein_sequence")})
-    return route_models(profile, arguments["purpose"], arguments.get("budget_seconds"), arguments.get("endpoint"))
+    return route_models(profile, arguments["purpose"], arguments.get("budget_seconds"), arguments.get("endpoint"),
+                        allow_pocket_setup=allow_pocket_setup)
+
+
+def plan_pipelines(arguments, profile=None, *, allow_pocket_setup=False):
+    """Plan each requested output against the same input and installation snapshot."""
+    from .__main__ import checkpoint_status
+    from .profiler import execute_profile
+
+    purposes = arguments.get("purposes")
+    if (not isinstance(purposes, list) or not 1 <= len(purposes) <= len(PURPOSES)
+            or any(p not in PURPOSES for p in purposes) or len(set(purposes)) != len(purposes)
+            or not {"smiles", "protein_sequence"} <= arguments.keys()
+            or arguments.keys() - {"smiles", "protein_sequence", "purposes", "budget_seconds", "endpoint"}
+            or ("endpoint" in arguments and "measurements" not in purposes)):
+        return route_error("선택한 파이프라인과 입력 조건을 확인하세요.")
+    if profile is None:
+        profile = execute_profile({k: arguments[k] for k in ("smiles", "protein_sequence")})
+    readiness = {name: checkpoint_status(name)["checkpoint"]["status"] for name in MODELS}
+    routes = []
+    for purpose in purposes:
+        route = route_models(profile, purpose, None if purpose == "measurements" else arguments.get("budget_seconds"),
+                             arguments.get("endpoint") if purpose == "measurements" else None, readiness,
+                             allow_pocket_setup=allow_pocket_setup)
+        if route["status"] != "success":
+            return route
+        routes.append(route)
+    models = list(dict.fromkeys(name for route in routes for name in route["selected_models"]))
+    return {"status": "success", "pair_id": profile["pair_id"], "purposes": purposes, "routes": routes,
+            "action": "execute" if models else "review", "selected_models": models}
 
 
 def _purpose_fit(spec, purpose):
@@ -41,7 +70,7 @@ def _purpose_fit(spec, purpose):
             "ic50_prediction": "IC50", "structure_dta": "Kd"}.get(purpose, "measured") in endpoints
 
 
-def route_models(profile, purpose, budget_seconds=None, endpoint=None, readiness=None):
+def route_models(profile, purpose, budget_seconds=None, endpoint=None, readiness=None, *, allow_pocket_setup=False):
     if not isinstance(profile, dict) or profile.get("status") != "success" or not profile.get("pair_id"):
         return route_error("유효한 입력 프로파일이 필요합니다.")
     if purpose not in PURPOSES or (endpoint is not None and (purpose != "measurements" or endpoint not in ENDPOINTS)):
@@ -74,7 +103,10 @@ def route_models(profile, purpose, budget_seconds=None, endpoint=None, readiness
         affordable = budget_seconds is None or spec["timeout_seconds"] <= budget_seconds
         ready = readiness.get(name, "unknown")
         reasons = []
-        if not eligible:
+        failures = [r for r in obs.get("checks", []) if r.get("status") == "fail"]
+        prepare = (allow_pocket_setup and purpose == "docking" and fits and profile.get("evidence_policy") != "blind"
+                   and {r.get("code") for r in failures} == {"POCKET_NOT_READY"})
+        if not eligible and not prepare:
             reasons.append("입력 제약 미충족")
         if not fits:
             reasons.append("요청한 출력과 다른 모델")
@@ -85,7 +117,7 @@ def route_models(profile, purpose, budget_seconds=None, endpoint=None, readiness
         candidate = not reasons
         if candidate:
             choices.append(name)
-            reasons.append("요청한 출력·입력 조건·예산 충족")
+            reasons.append("수용체·포켓 준비 후 실행" if prepare else "요청한 출력·입력 조건·예산 충족")
         warnings = [r["rule"] for r in obs.get("warnings", [])]
         training = {stage: {key: data.get(key) for key in
                     ("lookup_status", "pair_context", "nearest_compound", "nearest_protein", "source", "coverage")}
@@ -103,7 +135,7 @@ def route_models(profile, purpose, budget_seconds=None, endpoint=None, readiness
         assessments[name] = {"input_eligible": eligible, "purpose_fit": fits, "within_budget": affordable,
             "checkpoint": ready, "timeout_seconds": spec["timeout_seconds"], "candidate": candidate,
             "reasons": reasons, "warnings": warnings, "outputs": spec["outputs"], "applicability": applicability,
-            "training": training, "input_failures": [r for r in obs.get("checks", []) if r.get("status") == "fail"],
+            "training": training, "input_failures": failures, "requires_pocket_setup": prepare,
             "ood_status": obs.get("applicability", {}).get("ood_status", "not_assessed"),
             "reliability": "not_calibrated"}
     selected = []
@@ -131,7 +163,11 @@ def route_models(profile, purpose, budget_seconds=None, endpoint=None, readiness
                   "docking": f"등록된 수용체와 포켓에 사용할 {selected[0]} 도킹 엔진을 선택했습니다."}[purpose]
     else:
         action, reason = "no_candidate", "입력·목적·예산·체크포인트 조건을 모두 만족하는 모델이 없습니다."
+    setup = bool(selected and assessments[selected[0]]["requires_pocket_setup"])
+    if setup:
+        reason = "실험 구조와 참조 리간드로 포켓을 준비한 뒤 도킹합니다."
     return {"tool": "route_models", "status": "success", "pair_id": profile["pair_id"], "purpose": purpose,
+            **({"prepare_pocket": True} if setup else {}),
             **({"harmonized": harmonize(None, profile, endpoint)} if purpose == "measurements" else {}),
             "endpoint": endpoint, "budget_seconds": budget_seconds, "action": action, "reason": reason,
             "selected_models": selected, "assessments": assessments, "measurements": measurements,

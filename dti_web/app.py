@@ -11,6 +11,7 @@ import subprocess
 import sys
 from uuid import uuid4
 
+from filelock import FileLock, Timeout
 from starlette.applications import Starlette
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -19,16 +20,62 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from dti_tool.__main__ import status
+from dti_tool.codex_judge import judge_catalog, judge_saved_run, judge_settings
 from dti_tool.models import PROJECT
 from dti_tool.profiler import execute_profile
-from dti_tool.router import execute_route
+from dti_tool.router import execute_route, plan_pipelines
 from dti_tool.profile_structures import structure_catalog
 from dti_tool.processes import process_options, request_timeout, terminate_process_tree
-from dti_tool.runs import create_run, fail_run, get_run, list_runs, read_json, run_dir
+from dti_tool.runs import append_event, create_run, fail_run, get_run, list_runs, read_json, run_dir, write_json
 from dti_web.examples import load_examples
 from dti_web.projects import create_project, get_project, project_index
 
 STATIC = Path(__file__).parent / "static"
+
+
+def eligible_for_judgment(run):
+    return run["status"] in ("success", "partial") and bool(run.get("result"))
+
+
+def judge_once(run_id, retry, settings):
+    try:
+        with FileLock(run_dir(run_id) / ".final.lock", timeout=0):
+            run = get_run(run_id)
+            if not eligible_for_judgment(run) or run.get("final_decision"):
+                return
+            if not retry and any(event["event"] == "final.failed" for event in run["events"]):
+                return
+            try:
+                if settings is not None:
+                    path = run_dir(run_id) / "run.json"
+                    write_json(path, {**read_json(path), "judge_settings": settings})
+                judge_saved_run(run_id)
+            except Exception as exc:
+                message = str(exc) if isinstance(exc, RuntimeError) else "판정 입력 또는 Codex 응답을 검증하지 못했습니다."
+                append_event(run_id, "final.failed", "final_agent", message, error_type=type(exc).__name__)
+    except Timeout:
+        pass  # Another workbench process owns this run's judgment.
+
+
+def schedule_judgment(app, run_id, *, retry=False, settings=None):
+    if run_id in app.state.judgments:
+        return
+
+    async def work():
+        try:
+            async with app.state.judge_slot:
+                await asyncio.to_thread(judge_once, run_id, retry, settings)
+        finally:
+            app.state.judgments.pop(run_id, None)
+
+    app.state.judgments[run_id] = asyncio.create_task(work())
+
+
+async def predict_then_judge(app, run_id):
+    await run_worker(run_id, app.state.semaphore)
+    run = await asyncio.to_thread(get_run, run_id)
+    if eligible_for_judgment(run):
+        schedule_judgment(app, run_id)
 
 
 async def run_worker(run_id, semaphore):
@@ -64,13 +111,16 @@ async def run_worker(run_id, semaphore):
 
 @asynccontextmanager
 async def lifespan(app):
-    app.state.tasks = set()
+    app.state.tasks = {}
     app.state.semaphore = asyncio.Semaphore(1)
+    app.state.judgments = {}
+    app.state.judge_slot = asyncio.Semaphore(1)
     yield
-    tasks = list(app.state.tasks)
+    tasks = list(app.state.tasks.values())
     for task in tasks:
         task.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)
+    await asyncio.gather(*list(app.state.judgments.values()), return_exceptions=True)
 
 
 class LocalRequests(BaseHTTPMiddleware):
@@ -108,6 +158,22 @@ async def examples(request):
 async def health(request):
     state = await asyncio.to_thread(status)
     return JSONResponse({**state, "skill": "predict-dta", "mode": "local_tool_workflow"})
+
+
+async def codex_models(request):
+    try:
+        return JSONResponse(await asyncio.to_thread(judge_catalog))
+    except RuntimeError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=503)
+
+
+async def parse_judge_settings(value):
+    try:
+        return await asyncio.to_thread(judge_settings, value)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    except RuntimeError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=503)
 
 
 async def request_object(request):
@@ -172,7 +238,8 @@ async def model_route(request):
     saved = request.app.state.profiles.get(request.headers.get("x-profile-token"))
     pair = {k: arguments.get(k) for k in ("smiles", "protein_sequence")}
     profile = saved if saved and saved.get("original") == pair else None
-    plan = await asyncio.to_thread(execute_route, arguments, profile)
+    planner = plan_pipelines if "purposes" in arguments else execute_route
+    plan = await asyncio.to_thread(planner, arguments, profile, allow_pocket_setup=True)
     response = JSONResponse(plan)
     if plan.get("action") == "execute":
         response.headers["X-Route-Token"] = remember(request.app.state.plans, (pair, plan))
@@ -204,25 +271,105 @@ async def history(request):
                 or models != saved[1]["selected_models"]):
             return JSONResponse({"error": "입력과 추천 계획을 다시 확인하세요."}, status_code=409)
         plan = saved[1]
-    metadata = await asyncio.to_thread(create_run, arguments, "web", True, plan, project_id=project_id)
-    task = asyncio.create_task(run_worker(metadata["run_id"], request.app.state.semaphore))
-    request.app.state.tasks.add(task)
-    task.add_done_callback(request.app.state.tasks.discard)
+    settings = await parse_judge_settings(arguments.pop("judge_settings", {}))
+    if isinstance(settings, JSONResponse):
+        return settings
+    metadata = await asyncio.to_thread(create_run, arguments, "web", True, plan, project_id=project_id, judge_settings=settings)
+    task = asyncio.create_task(predict_then_judge(request.app, metadata["run_id"]))
+    run_id = metadata["run_id"]
+    request.app.state.tasks[run_id] = task
+    task.add_done_callback(lambda _: request.app.state.tasks.pop(run_id, None))
     return JSONResponse(metadata, status_code=202)
 
 
 async def detail(request):
     try:
         record = await asyncio.to_thread(get_run, request.path_params["run_id"])
+        run_id = record["run_id"]
+        active = run_id in request.app.state.judgments or run_id in request.app.state.tasks
+        record["judgment"] = await asyncio.to_thread(judgment_view, record, active)
     except (OSError, ValueError):
         return JSONResponse({"error": "실행 기록을 찾을 수 없습니다."}, status_code=404)
     return JSONResponse(record)
 
 
+def judgment_view(run, active):
+    final = run.get("final_decision")
+    if final:
+        folder = run_dir(run["run_id"])
+        record = read_json(folder / "final-input.json")
+        packet = record["packet"]
+        observations = [{**o, "tool": step["tool"]} for step in packet["steps"] for o in step["observations"]]
+        plan_path = folder / "routing.json"
+        plan = read_json(plan_path) if plan_path.is_file() else {}
+        routes = plan.get("routes", [plan])
+        steps = [{**step, "observations": [o["id"] for o in step["observations"]],
+                  "purposes": [r["purpose"] for r in routes if r.get("purpose") and step["tool"] in r.get("selected_models", [])]}
+                 for step in packet["steps"]]
+        lookup, measurement_rows = {}, {}
+        if packet["evidence_policy"] == "with_assays":
+            path = folder / "input-profile.json"
+            if path.is_file():
+                assays = read_json(path).get("public_evidence", {}).get("assays", {})
+                lookup = {k: assays[k] for k in ("status", "matched_assays", "reviewed_assays") if k in assays}
+            references = record.get("audit", {}).get("references", {})
+            for measurement in packet["measurements"]:
+                ref = references.get(measurement["id"], {})
+                prefix = {"result.json": "/harmonized/rows/", "final-harmonized.json": "/rows/"}.get(ref.get("artifact"))
+                pointer = ref.get("pointer", "")
+                if prefix and pointer.startswith(prefix) and pointer[len(prefix):].isdigit():
+                    measurement_rows[pointer[len(prefix):]] = measurement["id"]
+        return {"status": "complete", "task": packet["task"],
+                "steps": steps, "evidence_policy": packet["evidence_policy"],
+                "assay_lookup": lookup, "measurement_rows": measurement_rows,
+                "pocket_sources": {step["tool"]: step["pocket_source"] for step in packet["steps"] if "pocket_source" in step},
+                "evidence": {row["id"]: row for row in observations + packet["measurements"] + packet.get("structures", [])}}
+    if not eligible_for_judgment(run):
+        return {"status": "unavailable"}
+    latest = next((e for e in reversed(run["events"]) if e["event"].startswith("final.")), {})
+    if active:
+        return {"status": "running" if latest.get("event") == "final.started" else "queued"}
+    if latest.get("event") == "final.failed":
+        return {"status": "failed", "message": latest["message"]}
+    return {"status": "ready"}
+
+
+async def request_judgment(request):
+    run_id = request.path_params["run_id"]
+    run = await asyncio.to_thread(get_run, run_id)
+    if run.get("final_decision"):
+        return JSONResponse({"status": "complete"})
+    if not eligible_for_judgment(run):
+        return JSONResponse({"error": "파이프라인 결과가 준비된 뒤 판정할 수 있습니다."}, status_code=409)
+    body = await request_object(request)
+    if isinstance(body, JSONResponse):
+        return body
+    settings = None
+    if "judge_settings" in body:
+        settings = await parse_judge_settings(body["judge_settings"])
+        if isinstance(settings, JSONResponse):
+            return settings
+        if run_id in request.app.state.judgments:
+            return JSONResponse({"error": "이미 최종 판정을 진행하고 있습니다."}, status_code=409)
+    schedule_judgment(request.app, run_id, retry=True, settings=settings)
+    return JSONResponse({"status": "queued"}, status_code=202)
+
+
+async def upgrade_judgment(request):
+    from dti_tool.final_agent import upgrade_judgment as upgrade
+    try:
+        run_id = await asyncio.to_thread(upgrade, request.path_params["run_id"])
+    except (KeyError, OSError, ValueError, Timeout) as exc:
+        return JSONResponse({"error": str(exc)}, status_code=409)
+    schedule_judgment(request.app, run_id)
+    return JSONResponse({"run_id": run_id}, status_code=202)
+
+
 async def download(request):
     kind = request.path_params["kind"]
     files = {"result": ("result.json", "application/json"), "events": ("events.jsonl", "application/x-ndjson"),
-             "profile": ("input-profile.json", "application/json"), "route": ("routing.json", "application/json")}
+             "profile": ("input-profile.json", "application/json"), "route": ("routing.json", "application/json"),
+             "final-input": ("final-input.json", "application/json"), "final-decision": ("final-decision.json", "application/json")}
     try:
         if kind == "harmonized":
             record = await asyncio.to_thread(get_run, request.path_params["run_id"])
@@ -307,9 +454,11 @@ def create_app():
         Route("/api/projects/{project_id}", project_detail),
         Route("/api/projects/{project_id}/runs", history, methods=["GET", "POST"]),
         Route("/api/projects/{project_id}/runs/{run_id}", project_resource(detail)),
+        Route("/api/projects/{project_id}/runs/{run_id}/judgment", project_resource(request_judgment), methods=["POST"]),
+        Route("/api/projects/{project_id}/runs/{run_id}/judgment/upgrade", project_resource(upgrade_judgment), methods=["POST"]),
         Route("/api/projects/{project_id}/runs/{run_id}/download/{kind}", project_resource(download)),
         Route("/api/projects/{project_id}/runs/{run_id}/complex.cif", project_resource(predicted_complex)),
-        Route("/api/status", health), Route("/api/examples", examples),
+        Route("/api/status", health), Route("/api/examples", examples), Route("/api/codex/models", codex_models),
         Route("/api/profile", profile, methods=["POST"]),
         Route("/api/route", model_route, methods=["POST"]),
         Route("/api/structures/{pdb}.cif", reference_structure),

@@ -19,7 +19,11 @@ POLICIES = ("blind", "with_assays")
 DOCKING = {"GNINA": ("CNNaffinity", "CNNscore", "minimizedAffinity"), "Vina": ("vina_energy",)}
 UNITS = {"CNNaffinity": "pK", "minimizedAffinity": "kcal/mol", "vina_energy": "kcal/mol",
          "pKd": "pKd", "rfscore_pK": "pK"}
-TASK = {"endpoint": "Kd", "operator": "<=", "threshold": 1000, "unit": "nM"}
+TASK = {"primary": "interaction_synthesis", "endpoint": "Kd", "operator": "<=", "threshold": 1000, "unit": "nM"}
+METRIC_AXES = {"pKd": "Kd", "log10_IC50_uM": "IC50", "binding_probability": "interaction_score",
+               "cosine_similarity": "interaction_score", "upstream_log_affinity": "ranking",
+               "structure_iptm": "pose", "CNNscore": "pose", "CNNaffinity": "pose",
+               "minimizedAffinity": "pose", "vina_energy": "pose", "rfscore_pK": "pose"}
 
 
 def schema(kind):
@@ -102,6 +106,8 @@ def run_sample(sample, policy, *, models=None, purpose=None, budget_seconds=None
 
 
 def failure_reason(code):
+    if code in ("POCKET_STRUCTURE_REQUIRED", "POCKET_SITE_REQUIRED", "POCKET_LOOKUP_FAILED", "POCKET_PREPARATION_FAILED"):
+        return code.lower()
     if code in ("POCKET_NOT_READY", "INVALID_POCKET"):
         return "no_registered_pocket"
     if code in ("INVALID_MODEL_OUTPUT", "MODEL_OUTPUT_INVALID"):
@@ -164,6 +170,11 @@ def scored_step(step, item, profile, pointer, offset, step_schema, rows):
     if model in DOCKING or model == "RFScore":
         step["pose_count"] = len(item["prediction"]["poses"])
         flags.extend(["rigid_receptor", "construct_unverified"])
+        pocket = item.get("quality", {}).get("pocket", {})
+        if pocket.get("site_method") == "experimental_ligand_contacts":
+            flags.append("experimental_ligand_defined_site")
+        if pocket.get("retained_metals"):
+            flags.append("pocket_metal_retained")
     if item["prediction"]["scale"] == "upstream_log_affinity":
         flags.append("endpoint_unverified")
     for n, (metric, value, cal, extra, path) in enumerate(observations(item, model, rows), offset + 1):
@@ -174,6 +185,58 @@ def scored_step(step, item, profile, pointer, offset, step_schema, rows):
     return step, references
 
 
+def complex_structures(profile, result, audit):
+    pair_id = profile.get("pair_id")
+    if not pair_id or (result.get("input_profile") or {}).get("pair_id", pair_id) != pair_id:
+        return []
+    records = {}
+
+    def include(row, source, match, pointer):
+        key = (row.get("pdb_id"), row.get("chain"), row.get("ccd"))
+        if not all(isinstance(v, str) and v.strip() for v in key) or not source:
+            return
+        if key in records:
+            return
+        xid = f"x{len(records) + 1}"
+        records[key] = {"id": xid, "pdb_id": key[0], "chain": key[1], "ccd": key[2],
+                        "source": source, "ligand_match": match, "construct_status": row.get("construct_status", "not_verified")}
+        audit[xid] = {"artifact": "input-profile.json", "pointer": pointer}
+
+    compound_key = (profile.get("compound") or {}).get("inchikey")
+    for i, pair in enumerate(profile.get("catalog", {}).get("pair", {}).get("matches", [])):
+        row = pair.get("complex")
+        if row and pair.get("category") == "documented_interaction":
+            match = "exact_inchikey" if compound_key and compound_key == row.get("ccd_inchikey") else "catalog_compound"
+            include(row, pair.get("evidence_url"), match, f"/catalog/pair/matches/{i}")
+    public = profile.get("public_evidence", {}).get("structures", {})
+    if public.get("status") == "matched" and public.get("pair_id") == pair_id:
+        for i, row in enumerate(public["records"]):
+            if (row.get("match") == "ligand_contact_on_mapped_target" and public.get("accession")
+                    and row.get("accession") == public["accession"]):
+                include(row, row.get("source_url"), "exact_inchikey", f"/public_evidence/structures/records/{i}")
+    return list(records.values())
+
+
+def docking_provenance(step, item, structures, policy):
+    source = item.get("pose_source", {})
+    if step["tool"] == "RFScore" and source.get("engine") in DOCKING:
+        step["pose_source_engine"] = source["engine"]
+    if policy != "with_assays":
+        return
+    pocket = source.get("pocket") or item.get("quality", {}).get("pocket", {})
+    if pocket.get("site_method") != "experimental_ligand_contacts":
+        return
+    keys = ("pdb_id", "chain", "reference_ligand")
+    if not all(isinstance(pocket.get(k), str) and pocket[k] for k in keys):
+        return
+    ref = {k: pocket[k] for k in keys}
+    for row in structures:
+        if (row["pdb_id"], row["chain"], row["ccd"]) == tuple(ref[k] for k in keys):
+            ref["structure_id"] = row["id"]
+            break
+    step["pocket_source"] = ref
+
+
 def assemble(saved, profile, plan, sample_id, policy):
     args, result = saved["request"], saved["result"]
     sample = {"sample_id": sample_id, "ligand_smiles": args["smiles"].strip(),
@@ -181,9 +244,10 @@ def assemble(saved, profile, plan, sample_id, policy):
     compound = profile.get("compound") or {}
     features = {k: compound[k] for k in ("heavy_atoms", "formal_charge") if k in compound}
     features["protein_length"] = len(sample["protein_sequence"])
-    packet = {"schema_version": "1.0", "mode": "TOOL", "task": TASK, "evidence_policy": policy,
-              "sample": sample, "profile": features, "steps": [], "measurements": []}
     audit, count = {}, 0
+    structures = complex_structures(profile, result, audit) if policy == "with_assays" else []
+    packet = {"schema_version": "1.2", "mode": "TOOL", "task": TASK, "evidence_policy": policy,
+              "sample": sample, "profile": features, "steps": [], "measurements": [], "structures": structures}
     rows = result["harmonized"]["rows"]
     specification = schema("input")
     step_schema = {"$defs": specification["$defs"], "$ref": "#/$defs/step"}
@@ -205,15 +269,21 @@ def assemble(saved, profile, plan, sample_id, policy):
             except (IndexError, KeyError, TypeError, ValueError):
                 step["reason"] = "invalid_output"
             else:
+                if model in DOCKING or model == "RFScore":
+                    docking_provenance(step, item, structures, policy)
                 audit.update(references)
                 count += len(references)
         packet["steps"].append(step)
-    for model, assessment in plan.get("assessments", {}).items():
-        if model not in attempted:
+    for index, route in enumerate(plan.get("routes", [plan])):
+        for model, assessment in route.get("assessments", {}).items():
+            if model in attempted or ("routes" in plan and not assessment.get("purpose_fit")):
+                continue
+            attempted.add(model)
             sid = f"s{len(packet['steps'])+1}"
             packet["steps"].append({"id": sid, "tool": model, "status": "skipped",
                                     "reason": skipped_reason(assessment), "observations": []})
-            audit[sid] = {"artifact": "routing.json", "pointer": "/assessments/" + model}
+            prefix = f"/routes/{index}" if "routes" in plan else ""
+            audit[sid] = {"artifact": "routing.json", "pointer": prefix + "/assessments/" + model}
     if policy == "with_assays":
         for i, row in enumerate(rows):
             if row["kind"] != "measurement" or row.get("reason") or not finite(row.get("normalized_nM")) or not row.get("source"):
@@ -223,9 +293,20 @@ def assemble(saved, profile, plan, sample_id, policy):
             construct = raw.get("construct", raw.get("construct_status"))
             packet["measurements"].append({"id": mid, "source": row["source"], "endpoint": row["endpoint"],
                 "relation": row["relation"], "value": raw["value"], "unit": raw["unit"].strip(),
+                **({"assay_name": raw["assay"]} if isinstance(raw.get("assay"), str) and raw["assay"].strip() else {}),
+                **({"pmid": str(raw["pmid"])} if str(raw.get("pmid", "")).isdigit() else {}),
                 "normalized_nM": row["normalized_nM"],
                 "construct_status": construct if construct in ("verified", "not_verified") else "unknown"})
             audit[mid] = {"artifact": "result.json", "pointer": f"/harmonized/rows/{i}"}
+    groups = {}
+    for measurement in packet["measurements"]:
+        groups.setdefault(measurement["endpoint"], []).append(measurement["id"])
+    if structures:
+        groups["experimental_complex"] = [row["id"] for row in structures]
+    for step in packet["steps"]:
+        for obs in step["observations"]:
+            groups.setdefault(METRIC_AXES[obs["metric"]], []).append(obs["id"])
+    packet["review_groups"] = groups
     validate(packet, specification)
     return packet, audit
 
@@ -280,6 +361,88 @@ def validate_decision(decision, record):
     support, contradict = (set(decision[key]) for key in ("supporting_evidence_ids", "contradicting_evidence_ids"))
     if support & contradict or not (support | contradict) <= ids:
         raise ValueError("Unknown or conflicting evidence reference.")
+    if "interaction" in decision:
+        interaction = decision["interaction"]
+        cited = set(interaction["evidence_ids"])
+        observed = {s["id"] for s in packet.get("structures", [])}
+        observed.update(m["id"] for m in packet["measurements"]
+                        if m["endpoint"] == "Kd" and m["relation"] in ("=", "<", "<=", "~"))
+        if not cited <= ids | observed or (interaction["status"] != "INSUFFICIENT" and not cited):
+            raise ValueError("Interaction judgment requires attributable evidence.")
+        if interaction["status"] == "OBSERVED" and not cited & observed:
+            raise ValueError("Observed binding requires a cited experimental complex or binding Kd.")
+        if "review_groups" in packet:
+            reviews = interaction["assessments"]
+            if set(reviews) != set(packet["review_groups"]):
+                raise ValueError("Assess each available evidence group exactly once.")
+            for axis, expected in packet["review_groups"].items():
+                if set(reviews[axis]["evidence_ids"]) != set(expected):
+                    raise ValueError(f"Review all and only the supplied {axis} evidence IDs.")
+            weights = {review["weight"] for review in reviews.values()}
+            if interaction["status"] == "CONFLICTING" and "mixed" not in weights and not {"supports", "against"} <= weights:
+                raise ValueError("A conflicting conclusion needs opposing evidence.")
+            if interaction["status"] == "EVIDENCE_AGAINST" and "against" not in weights:
+                raise ValueError("A negative conclusion needs evidence against interaction.")
+            has_models = any(step["observations"] for step in packet["steps"])
+            has_experiments = bool(packet["measurements"] or packet["structures"])
+            if (interaction["model_summary"] is not None) != has_models or (
+                    interaction["experimental_summary"] is not None) != has_experiments:
+                raise ValueError("Model and experimental summaries must match the available sources.")
+
+
+def upgrade_judgment(run_id):
+    """Create one derived review of a legacy judgment, preserving its evidence and decision."""
+    from filelock import FileLock
+    from .harmonizer import harmonize
+    from .profiler import catalog_matches
+    from .public_evidence import public_evidence
+    from .runs import fail_run, finish_run, write_json
+
+    folder = run_dir(run_id)
+    with FileLock(folder / ".judgment-upgrade.lock", timeout=15):
+        marker = folder / "judgment-synthesis-upgrade.json"
+        if marker.exists():
+            return read_json(marker)["run_id"]
+        saved = get_run(run_id)
+        final = saved.get("final_decision", {}).get("decision", {})
+        policy = final.get("evidence_policy")
+        if not final or "assessments" in final.get("interaction", {}) or policy not in POLICIES:
+            raise ValueError("이전 형식으로 저장된 판정에서 종합 판정을 요청할 수 있습니다.")
+        snapshot = folder / "input-profile.json"
+        profile = read_json(snapshot) if snapshot.is_file() else {}
+        result = saved["result"]
+        if profile.get("pair_id") != (result.get("input_profile") or {}).get("pair_id"):
+            raise ValueError("원본 실행의 입력 쌍을 확인할 수 없습니다.")
+        if policy == "blind" and profile.get("evidence_policy") != "blind":
+            raise ValueError("Missing blind profile provenance.")
+        # The original pre-interaction upgrade added public evidence to old public runs.
+        if policy == "with_assays" and "interaction" not in final and profile.get("pair_id"):
+            catalog = catalog_matches(profile["compound"], profile["protein"]["sequence_used"])
+            if catalog["status"] == "queried":
+                profile["catalog"] = catalog
+            for name, report in public_evidence(profile).items():
+                previous = profile.setdefault("public_evidence", {}).get(name, {})
+                if report.get("retrieved_at", "") > previous.get("retrieved_at", ""):
+                    profile["public_evidence"][name] = report
+            result["harmonized"] = harmonize(result, profile)
+        plan = read_json(folder / "routing.json") if (folder / "routing.json").is_file() else None
+        task = saved.get("final_task") if policy == "blind" else None
+        new_id = create_run(saved["request"], source="web", plan=None if task else plan, final_task=task, project_id=saved.get("project_id"),
+                            judge_settings=saved.get("judge_settings"))["run_id"]
+        new_folder = run_dir(new_id)
+        try:
+            write_json(new_folder / "input-profile.json", profile)
+            if task and plan:
+                write_json(new_folder / "routing.json", plan)
+            append_event(new_id, "judgment.reused_predictions", "final_agent", "저장된 파이프라인 결과로 종합 판정을 요청합니다.",
+                         source_run=run_id)
+            finish_run(new_id, result)
+            prepare(new_id, final["sample_id"], policy)
+            write_json(marker, {"run_id": new_id})
+        except (OSError, ValueError, KeyError) as exc:
+            fail_run(new_id, "REVIEW_PREPARATION_FAILED", str(exc))
+            raise
+        return new_id
 
 
 def submit(run_id, input_sha256, decision, *, judge=None):
