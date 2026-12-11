@@ -118,7 +118,7 @@ function moduleFlowFigure(steps) {
       positions: {
         profile: cell(0,0,0,0), database: cell(0,1,1,0), router: cell(1,0,0,1),
         routeEnd: cell(1,1,1,1), workers: cell(2,0,0,2), collector: cell(3,0,1,2),
-        harmonize: cell(3,1,1,3), history: cell(2,1,0,3)
+        harmonize: cell(3,1,1,3), history: cell(2,1,0,3), conclusion: cell(2,2,0,4)
       },
       edges: [
         wire("profile","database","갱신 요청", {ports:["s.29","n.29"],at:[66,127]}, {ports:["e.3","w.3"],at:[200,55]}),
@@ -128,7 +128,7 @@ function moduleFlowFigure(steps) {
         wire("profile","workers","모델 직접 지정",
           {ports:["n","n"],acrossAt:18,at:[380,14]},
           {ports:["n.35","w"],via:(start,end)=>[[start[0],16],[3,16],[3,end[1]]],at:[78,13]}, "manual"),
-        wire("workers","collector"), wire("collector","harmonize"), wire("harmonize","history")
+        wire("workers","collector"), wire("collector","harmonize"), wire("harmonize","history"), wire("history","conclusion")
       ]
     },
     study: {

@@ -77,10 +77,13 @@ const modelMethods = {
   },
 };
 const fixes = {
+  POCKET_STRUCTURE_REQUIRED: ["도킹용 실험 구조가 필요합니다.", "표적 서열과 일치하는 구조 파일, 사슬, 참조 리간드를 지정해 포켓을 등록하세요."],
+  POCKET_SITE_REQUIRED: ["사용할 결합 부위를 확인해야 합니다.", "실험 구조의 사슬과 참조 리간드를 지정해 포켓을 등록하세요."],
+  POCKET_LOOKUP_FAILED: ["공개 구조 조회에 실패했습니다.", "네트워크 연결을 확인하고 도킹 경로를 다시 실행하세요."],
   POCKET_NOT_READY: ["실행 당시 도킹할 포켓이 준비되지 않았습니다.", "이 단백질 서열에 맞는 수용체와 탐색 영역을 등록한 뒤 입력을 다시 분석하세요."],
   INVALID_POCKET: ["등록된 도킹 포켓을 읽을 수 없습니다.", "수용체 파일과 pocket.json의 좌표·해시를 확인하고 다시 분석하세요."],
   UNSUPPORTED_PLATFORM: ["현재 운영체제에서 지원하지 않는 엔진입니다.", "해당 엔진을 지원하는 환경에서 실행하거나 모델 선택을 변경하세요."],
-  MODEL_NOT_READY: ["모델 가중치를 먼저 준비해 주세요.", "아래 ‘모델 준비 상태’의 명령으로 공식 체크포인트를 설치한 뒤 다시 실행할 수 있습니다."],
+  MODEL_NOT_READY: ["모델 가중치를 먼저 준비해 주세요.", "파이프라인 선택 화면의 ‘실행 환경’에서 체크포인트 설치 명령을 확인하세요."],
   MODEL_INTEGRITY_ERROR: ["모델 파일 검증에 실패했습니다.", "체크포인트 파일과 manifest의 해시를 확인해 주세요."],
   INVALID_SMILES: ["SMILES를 해석할 수 없습니다.", "분자 표기와 괄호, 고리 번호를 확인한 뒤 다시 실행해 주세요."],
   UNSUPPORTED_SEQUENCE: ["지원하지 않는 서열 형식입니다.", "FASTA 헤더를 제거하고 표준 아미노산 20종으로 된 단일 서열을 입력해 주세요."],
@@ -90,8 +93,8 @@ const fixes = {
   UNSUPPORTED_MOLECULE: ["지원하지 않는 분자 형식입니다.", "염이나 여러 분자 조각, 와일드카드 원자는 현재 어댑터에서 지원하지 않습니다."],
   DEVICE_UNAVAILABLE: ["이 모델의 실행 환경에서 선택한 장치를 사용할 수 없습니다.", "실행 장치를 ‘자동’으로 바꾸어 다시 실행하세요. CNN·MPNN·ConPLex는 CPU, Boltz-2는 GPU를 사용합니다. GPU 강제 실행에는 각 모델 환경의 CUDA 지원이 필요합니다."],
   INFERENCE_TIMEOUT: ["모델 실행 시간 제한에 도달했습니다.", "모델별 로그에서 진행 상태와 입력 크기, 실행 장치를 확인해 주세요."],
-  RUNTIME_NOT_READY: ["모델 실행 환경이 준비되지 않았습니다.", "아래 모델 준비 상태와 오류의 설치 안내를 확인해 주세요."],
-  DEPENDENCY_MISSING: ["모델 실행에 필요한 환경이 없습니다.", "아래 모델 준비 상태와 해당 모델의 설치 안내를 확인해 주세요."],
+  RUNTIME_NOT_READY: ["모델 실행 환경이 준비되지 않았습니다.", "파이프라인 선택 화면의 ‘실행 환경’에서 설치 안내를 확인하세요."],
+  DEPENDENCY_MISSING: ["모델 실행에 필요한 환경이 없습니다.", "파이프라인 선택 화면의 ‘실행 환경’에서 해당 모델의 설치 안내를 확인하세요."],
 };
 
 function element(tag, text, className) {
@@ -173,6 +176,8 @@ function renderMethods() {
 }
 function time(value) { return new Date(value).toLocaleTimeString("ko-KR", {hour12: false}); }
 function eventVisual(name) {
+  if (name === "final.decided") return {tone:"completed", icon:"M5 12l4 4L19 6", label:"판정 완료"};
+  if (name === "final.input_prepared") return {tone:"loaded", icon:"M5 12l4 4L19 6", label:"근거 준비"};
   if (name === "outputs.harmonized") return {tone:"completed", icon:"M5 12l4 4L19 6", label:"출력 정리"};
   if (name === "route.selected") return {tone: "completed", icon: "M5 12l4 4L19 6", label: "모델 추천"};
   if (name.endsWith("failed")) return {tone: "failed", icon: "M6 6l12 12M18 6L6 18", label: "실패"};
@@ -194,6 +199,7 @@ function renderTraceSummary(run) {
   route.classList.add("trace-progress"); route.setAttribute("aria-label", "실행 단계별 상태");
   const steps = [["요청", "request"], ...(run.use_skill ? [["스킬", "skill"]] : []), ["예측 도구", "tool"], ["결과", "run"]];
   if (run.events.some(e => e.component === "profiler")) steps.splice(steps.length - 2, 0, ["입력 검사", "profile"]);
+  if (run.events.some(e => e.component === "final_agent")) steps.push(["최종 판정", "final"]);
   for (const [label, prefix] of steps) {
     const events = run.events.filter(event => event.event.startsWith(`${prefix}.`));
     const last = events.at(-1);
@@ -270,9 +276,13 @@ function showCallGraph(run) {
   if (hasHarmonizer) {
     node("harmonizer", 4, "출력 정리", "근거 비교", matching("outputs"));
     edges.push(["workflow","harmonizer","호출",false],["harmonizer","result","근거 저장",false]);
-    if (matching("profile").length) edges.push(["profile","harmonizer","실험 근거",false]);
+    if (matching("profile").length) edges.push(["profile","harmonizer","실험 기록",false]);
   }
   node("result", columns.length - 1, "예측 결과", "결과", matching("run"), run.result?.summary ? `${run.result.summary.succeeded}개 성공 · ${run.result.summary.failed}개 실패` : "", run.result ? undefined : {...waiting, label: "결과 대기"});
+  if (matching("final").length) {
+    node("judge", columns.length - 1, "최종 판정 에이전트", "결합 판정", matching("final"));
+    edges.push([hasHarmonizer ? "harmonizer" : "result", "judge", "판정 입력", false]);
+  }
   canvas.append(...columns); viewport.append(canvas);
   const legend = element("div", undefined, "graph-legend");
   legend.append(element("span", "호출", "legend-call"), element("span", "참조·대기", "legend-reference"), element("span", "모델은 순차 실행"));
@@ -316,7 +326,7 @@ async function api(path, options, onResponse) {
 }
 
 const profileRules = {
-  prepared_pocket:"서열에 맞는 포켓",
+  prepared_pocket:"서열에 맞는 포켓", target_structure:"서열에 맞는 실험 구조",
   protein_residues: "서열 길이", smiles_characters: "SMILES 길이", unsupported_smiles_tokens: "지원하지 않는 문자",
   atoms: "원자 수", directed_bond_slots: "방향성 결합 슬롯", neighbors: "원자당 최대 이웃 수",
   heavy_atoms: "중원자 수", atoms_after_remove_hs: "수소 제거 후 원자 수", recommended_ligand_atoms: "권장 원자 수",
@@ -325,20 +335,22 @@ function profileModelNodes(profile) {
   const nodes = [];
   const models = Object.entries(profile.models || {});
   if (models.length) {
-    const list = element("ul");
+    const list = element("ul", undefined, "profile-models");
     for (const [id, model] of models) {
-      const issues = [...model.checks, ...model.warnings];
+      const issues = [...(model.checks || []), ...(model.warnings || [])];
       const detail = issues.map(check => {
         if (check.rule === "chirality_blind_fingerprint") return "분자 지문이 입체화학을 구별하지 않음";
-          const value = Array.isArray(check.observed) ? (check.observed.join(" ") || "없음") : check.observed ?? "미등록";
+        const value = Array.isArray(check.observed) ? (check.observed.join(" ") || "없음") : check.observed ?? "미등록";
         return (profileRules[check.rule] || check.rule) + " " + value + (check.maximum != null ? " / 상한 " + check.maximum : "");
       });
       const row = element("li");
-      row.append(element("strong", (modelLabels[id] || id) + " · " + ({pass: "통과", warn: "주의", fail: "입력 미지원"}[model.status])));
+      row.append(element("strong", modelLabels[id] || modelMethods[id]?.name || id),
+        element("span", {pass:"통과", warn:"주의", fail:"입력 미지원"}[model.status] || "미확인", "check-state " + model.status));
+      if (modelMethods[id]?.output) row.append(element("div", "예측 항목 · " + modelMethods[id].output));
       if (detail.length) row.append(element("div", detail.join(" · ")));
       const stages = {supervised: "지도학습", protein_pretraining: "단백질 사전학습", structure_training: "구조 학습"};
       const overlap = {seen: "관측", not_seen: "미관측", unknown: "미확인"};
-      for (const [stage, audit] of Object.entries(model.training)) {
+      for (const [stage, audit] of Object.entries(model.training || {})) {
         if (audit.lookup_status === "queried") {
           row.append(element("div", stages[stage] + " 목록 · 분자 " + overlap[audit.overlap.compound] +
             " · 단백질 " + overlap[audit.overlap.protein] + " · 쌍 " + overlap[audit.overlap.pair], "field-hint"));
@@ -346,8 +358,8 @@ function profileModelNodes(profile) {
       }
       list.append(row);
     }
-    nodes.push(element("h3", "모델별 입력 조건"), list);
-    const stages = models.flatMap(([, model]) => Object.values(model.training));
+    nodes.push(list);
+    const stages = models.flatMap(([, model]) => Object.values(model.training || {}));
     const checked = stages.filter(stage => stage.lookup_status === "queried").length;
     const failed = stages.filter(stage => stage.lookup_status === "failed").length;
     nodes.push(element("p", (checked ? "학습 목록 " + checked + "건 대조 완료." : "대조한 학습 목록 없음.") +
@@ -420,6 +432,8 @@ function modelBlockReasons(item) {
   if (profile?.eligible === false) {
     const failed = profile.checks.filter(check => check.status === "fail");
     for (const check of failed) {
+      if (check.code === "POCKET_NOT_READY" && hasRoutedPipelines() &&
+          (flow.plan?.routes || [flow.plan]).some(r => r?.prepare_pocket && r.selected_models.includes(item.model))) continue;
       if (Number.isFinite(check.maximum)) reasons.push(`${profileRules[check.rule] || check.rule} · 입력 ${check.observed}, 최대 ${check.maximum}`);
       else reasons.push(check.code === "POCKET_NOT_READY" ? check.description : fixes[check.code]?.[0] || check.description);
     }
@@ -437,8 +451,8 @@ function renderModelChoices() {
     const reasons = modelBlockReasons(item);
     checkbox.disabled = reasons.length > 0 && !checkbox.checked;
     checkbox.addEventListener("change", () => {
-      if ($("route-purpose").value) resetRouting();
       if (checkbox.checked) chosenModels.add(item.model); else chosenModels.delete(item.model);
+      flow.manualModels = [...chosenModels];
       checkbox.disabled = reasons.length > 0 && !checkbox.checked;
       clearRunView(); countInputs(); renderPlan();
     });
@@ -472,7 +486,6 @@ function note(message, error = false) {
 function setBusy(busy) {
   state.busy = busy;
   renderPlan();
-  $("submit").replaceChildren(document.createTextNode(busy ? "예측 실행 중" : "예측 실행"), element("span", busy ? "…" : "↗"));
 }
 function setDownload(id, run, kind, enabled) {
   const link = $(id);
@@ -548,6 +561,16 @@ function renderModelResult(result, runId) {
     box.append(button);
   }
   if (result.artifacts?.docked_poses && ["Vina","GNINA"].includes(model)) {
+    const pocket = result.quality?.pocket;
+    if (pocket?.site) {
+      box.append(element("span", "사용한 포켓 · " + pocket.site, "execution-inline"));
+      const facts = [["결합 부위", pocket.site]];
+      if (pocket.reference_ligand) facts.push(["참조 리간드", pocket.reference_ligand]);
+      if (pocket.retained_metals?.length) facts.push(["보존한 금속", pocket.retained_metals.join(", ")]);
+      if (pocket.center && pocket.size) facts.push(["검색 중심 (Å)", pocket.center.join(", ")],
+        ["검색 상자 (Å)", pocket.size.join(" × ")]);
+      explanation.append(profileFacts(facts));
+    }
     const link = element("a", "도킹 자세 다운로드 · " + prediction.poses.length + "개", "method-link");
     link.href = projectRuns + "/" + runId + "/download/" + model.toLowerCase() + "-poses";
     box.append(link);
@@ -560,7 +583,8 @@ function renderModelResult(result, runId) {
         const {smiles, protein_sequence} = flow.run.request;
         try {
           const job = await api(projectRuns, {method:"POST", headers:{"Content-Type":"application/json"},
-            body:JSON.stringify({model:"RFScore", smiles, protein_sequence, pose_source:{run_id:runId, engine:model}})});
+            body:JSON.stringify({model:"RFScore", smiles, protein_sequence, pose_source:{run_id:runId, engine:model},
+              judge_settings:flow.run.judge_settings})});
           if (flow.run?.run_id === runId) {
             const url = new URL(location.href);
             url.searchParams.set("run", job.run_id);
@@ -634,7 +658,7 @@ function harmonizedAction(report, runId) {
     download.href = projectRuns + "/" + runId + "/download/harmonized";
     panel.append(download);
   }
-  return modalAction(runId ? "실험·예측 근거 비교" : "실험 근거 상세", [panel]);
+  return modalAction(runId ? "실험값과 예측값 비교" : "측정 기록 상세", [panel]);
 }
 const modelRunSummaries = new Map();
 function resetPairResults() {
@@ -707,14 +731,110 @@ async function loadPairResults(run) {
   }
 }
 
+function recordedRoutes(run) {
+  return run.events.filter(event => event.event === "route.selected" && Object.hasOwn(DtaMethodMap.purposes, event.details?.purpose))
+    .map(event => event.details);
+}
+
+function judgmentCitation(row) {
+  if (row.pdb_id) return "PDB " + row.pdb_id + " · 사슬 " + row.chain + " · 리간드 " + row.ccd;
+  if (!row.tool) {
+    const aid = row.source.match(/\/aid\/(\d+)/i)?.[1];
+    return `${aid ? "PubChem AID " + aid : "실험 측정"} · ${row.endpoint} ${row.relation} ${row.value} ${row.unit}`;
+  }
+  const specific = {vina_energy:"도킹 에너지", structure_iptm:"구조 신뢰도(ipTM)", CNNscore:"자세 점수", CNNaffinity:"예측 친화도", minimizedAffinity:"최소화 에너지"};
+  const meaning = scoreMeaning({scale:row.metric});
+  const label = specific[row.metric] || meaning.name;
+  const unit = row.unit || (row.metric === "log10_IC50_uM" ? meaning.unit : "");
+  return `${modelMethods[row.tool]?.name || row.tool} · ${label} ${Number(row.value.toPrecision(4))} ${unit}`.trim();
+}
+
+function renderJudgment(run) {
+  const panel = $("judgment"), view = run.judgment;
+  panel.replaceChildren();
+  panel.hidden = !view || view.status === "unavailable";
+  if (panel.hidden) return;
+  const final = run.final_decision;
+  if (!final?.decision.interaction) {
+    const header = element("div", undefined, "section-heading");
+    header.append(element("h2", "최종 결합 판정"));
+    panel.append(header);
+  }
+  const docking = dockingEvidence(run.result);
+  if (!final) {
+    const active = ["queued","running"].includes(view.status);
+    const labels = {queued:"Codex 판정 대기 중", running:"Codex가 근거를 검토하고 있습니다.", failed:"최종 판정 호출 실패", ready:"이 실행은 아직 최종 판정을 받지 않았습니다."};
+    panel.append(element("strong", labels[view.status], "judgment-state"));
+    if (view.message) panel.append(element("p", view.message));
+    if (docking.length) panel.append(dockingSection(docking));
+    if (!active) {
+      const picker = document.createElement("codex-judge-picker");
+      picker.value = run.judge_settings;
+      panel.append(picker);
+      const button = element("button", view.status === "failed" ? "Codex 판정 다시 요청" : "저장된 결과로 Codex 판정", "secondary-button");
+      button.type = "button";
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          const path = projectRuns + "/" + run.run_id;
+          await api(path + "/judgment", {method:"POST", headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({judge_settings:picker.value})});
+          const updated = await api(path);
+          if (state.selected === run.run_id) showRun(updated);
+        } catch (error) {
+          button.disabled = false;
+          if (state.selected === run.run_id) panel.append(element("p", error.message));
+        }
+      });
+      panel.append(button);
+    }
+    return;
+  }
+  const assays = judgmentAssayGroups(view, run.result?.harmonized, final.decision);
+  panel.append(judgmentSections(final.decision, view, assays));
+  const outputs = element("div", undefined, "judgment-ledgers");
+  outputs.append(moduleResultSection(run), assayResultSection(run, assays));
+  panel.append(outputs);
+  const footer = element("div", undefined, "judgment-footer");
+  const judge = final.judge;
+  const codexLabel = judge.source === "codex_cli" && ["Codex", judge.requested_model || "기본 모델",
+    "추론 강도 " + (judge.reasoning_effort ? judgeEffortLabel(judge.reasoning_effort) : "모델 기본값")].join(" · ");
+  footer.append(element("span", codexLabel || judge.model || (judge.source === "submitted" ? "제출된 판정" : "로컬 판정 모델")));
+  const parent = run.events.find(e => e.event === "judgment.reused_predictions");
+  if (parent) {
+    const original = element("a", "예측을 가져온 원본 실행 ↗", "method-link");
+    original.href = location.pathname + "?" + new URLSearchParams({run:parent.details.source_run});
+    footer.append(original);
+  }
+  if (!final.decision.interaction?.assessments && !isArchive) {
+    const upgrade = element("button", "저장된 결과로 상호작용 종합 판정", "secondary-button");
+    upgrade.onclick = async () => {
+      upgrade.disabled = true;
+      try {
+        const next = await api(projectRuns + "/" + run.run_id + "/judgment/upgrade",
+          {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"});
+        location.assign(location.pathname + "?" + new URLSearchParams({run:next.run_id}));
+      } catch (error) {
+        upgrade.disabled = false;
+        footer.append(element("span", error.message));
+      }
+    };
+    footer.append(upgrade);
+  }
+  for (const [kind, label] of [["final-input","전달한 근거"],["final-decision","판정 원본"]])
+    footer.append(profileLink(label + " JSON", projectRuns + "/" + run.run_id + "/download/" + kind, kind + ".json"));
+  panel.append(footer);
+}
+
 function showRun(run) {
   if (flow.run?.run_id === run.run_id && (flow.run.events.length > run.events.length || (flow.run.result && !run.result))) return;
   const elapsed = Math.max(0, Math.floor((Date.now() - new Date(run.started_at || run.created_at).getTime()) / 1000));
   const duration = $("run-duration");
   if (duration) duration.textContent = `경과 ${Math.floor(elapsed / 60)}분 ${elapsed % 60}초 · 모델별 로그를 확인하세요.`;
-  const signature = `${run.run_id}:${run.status}:${run.events.length}:${Boolean(run.result)}`;
+  const signature = `${run.run_id}:${run.status}:${run.events.length}:${Boolean(run.result)}:${run.judgment?.status}`;
   if (signature === state.signature) return;
   state.signature = signature; flow.run = run; renderExecution();
+  renderJudgment(run);
   loadPairResults(run);
   if (["execution", "results"].includes(flow.stage)) goToStage(flow.stage, false);
   const badge = $("result-status");
@@ -729,6 +849,16 @@ function showRun(run) {
   columns.append(body, sources);
   output.replaceChildren(columns);
   const result = run.result;
+  const routes = recordedRoutes(run);
+  if (routes.length === 1) body.append(element("h3", DtaMethodMap.purposes[routes[0].purpose].output));
+  if (routes.length > 1) {
+    body.append(element("h3", "선택한 파이프라인"));
+    for (const route of routes) {
+      const engines = (route.selected_models || []).map(id => modelMethods[id]?.name || id);
+      body.append(element("p", DtaMethodMap.purposes[route.purpose].output + " · " +
+        (engines.join(", ") || routeOutcomes[route.action] || "조회"), "field-hint"));
+    }
+  }
   if (!result) {
     const box = element("div", undefined, "pending-result");
     const clock = element("p", `경과 ${Math.floor(elapsed / 60)}분 ${elapsed % 60}초 · 모델별 로그를 확인하세요.`, "run-duration"); clock.id = "run-duration";
@@ -775,7 +905,7 @@ function showRun(run) {
   }
   setDownload("download-result", run, "result", Boolean(result));
   if (run.events.some(e => e.event === "route.selected")) {
-    sources.append(profileLink("모델 선택 근거 JSON", projectRuns + "/" + run.run_id + "/download/route", "routing.json"));
+    sources.append(profileLink("파이프라인 실행 계획 JSON", projectRuns + "/" + run.run_id + "/download/route", "routing.json"));
   }
   setDownload("download-events", run, "events", true);
   renderTraceSummary(run);
@@ -798,7 +928,7 @@ function showRun(run) {
       else if (event.details.error_message) message.append(element("br"), document.createTextNode(event.details.error_message));
     }
     const identity = element("span", undefined, "event-identity");
-    const component = {model: "모델", profile: "입력 검사", tool: "도구", run: "실행", worker: "작업", workflow: "워크플로"}[event.event.split(".")[0]];
+    const component = {model: "모델", final:"최종 판정", profile: "입력 검사", pocket: "포켓 준비", tool: "도구", run: "실행", worker: "작업", workflow: "워크플로"}[event.event.split(".")[0]];
     identity.append(eventIcon(visual), element("span", component ? `${component} ${visual.label}` : visual.label, "event-name"));
     identity.title = event.event;
     row.append(stamp, identity, message, modalAction(`${event.event} · ${time(event.timestamp)}`, [element("p", event.message), element("pre", JSON.stringify(event, null, 2))], "상세"));
@@ -817,6 +947,7 @@ async function selectRun(runId, {loadInput = false, preferResult = loadInput, fo
   if ($("history-sidebar").open) $("history-sidebar").close();
   flow.revision++;
   state.selected = runId; state.signature = "";
+  $("judgment").hidden = true;
   state.includeRelated = includeRelated; resetPairResults();
   try {
     if (!/^[a-f0-9]{32}$/.test(runId)) {
@@ -832,8 +963,15 @@ async function selectRun(runId, {loadInput = false, preferResult = loadInput, fo
       $("protein").value = run.request.protein_sequence || "";
       syncExampleWithInput();
       chosenModels = new Set(requestedModelNames(run));
+      flow.manualModels = [...chosenModels];
       $("device-selection").value = ["auto", "cpu", "cuda"].includes(run.request.device) ? run.request.device : "cpu";
+      $("plan-judge").value = run.judge_settings;
       renderModelChoices(); changedPair({fromRun:true});
+      const routes = recordedRoutes(run);
+      selectPipelines(routes.length ? routes.map(r => r.purpose) : ["manual"]);
+      $("route-budget").value = String(routes.find(r => r.budget_seconds)?.budget_seconds || "");
+      $("route-endpoint").value = routes.find(r => r.endpoint)?.endpoint || "";
+      renderPlan();
       countInputs(); note("선택한 실행의 입력입니다. 수정하여 다시 실행할 수 있습니다.");
     }
     showRun(run);
@@ -857,6 +995,7 @@ async function refreshHealth() {
     modelCatalog.clear(); for (const item of models) modelCatalog.set(item.model, item);
     if (signature !== modelCatalogSignature) { modelCatalogSignature = signature; renderModelChoices(); }
     const list = $("model-state"), setup = $("setup-command");
+    if (!list) return;
     list.replaceChildren(); setup.replaceChildren(); setup.hidden = true;
     for (const item of models) {
       const issue = engineIssue(item);
@@ -871,7 +1010,10 @@ async function refreshHealth() {
         }
       }
     }
-  } catch (error) { $("model-state").textContent = "서버에 연결하지 못했습니다. 서버 실행 상태를 확인해 주세요."; }
+  } catch (error) {
+    const list = $("model-state");
+    if (list) list.textContent = "서버에 연결하지 못했습니다. 서버 실행 상태를 확인해 주세요.";
+  }
 }
 async function poll() {
   if (state.polling) return;
@@ -891,7 +1033,7 @@ async function poll() {
       }
     }
     const selected = state.selected;
-    if (selected && (flow.run?.run_id !== selected || !flow.run?.result)) {
+    if (selected && (flow.run?.run_id !== selected || !flow.run?.result || ["queued","running"].includes(flow.run.judgment?.status))) {
       const run = await api(`${projectRuns}/${selected}`);
       if (state.selected === selected) showRun(run);
     }
@@ -973,14 +1115,22 @@ $("example-select").addEventListener("change", () => {
 });
 $("new-run").addEventListener("click", () => {
   if ($("history-sidebar").open) $("history-sidebar").close();
-  $("prediction-form").reset(); chosenModels = new Set(defaultModels); renderModelChoices(); describeDevice(); describeExample(); changedPair(); goToStage("input"); $("smiles").focus();
+  $("prediction-form").reset(); flow.manualModels = [...defaultModels]; chosenModels = new Set(defaultModels); renderModelChoices(); describeDevice(); describeExample(); changedPair(); goToStage("input"); $("smiles").focus();
+  $("plan-judge").value = {};
 });
-$("refresh").addEventListener("click", refreshHealth);
+$("show-readiness").addEventListener("click", () => {
+  openModal("모델 준비 상태", [...$("readiness-content").content.children]);
+  refreshHealth();
+});
 $("toggle-history").addEventListener("click", () => {
   $("history-sidebar").showModal(); loadRunSummaries();
 });
 $("prediction-form").addEventListener("change", event => {
-  if (event.target.name === "models" || ["device-selection","route-purpose","route-endpoint","route-budget"].includes(event.target.id))
+  if (event.target.closest("#plan-judge")) {
+    if (state.selected) clearRunView();
+    flow.edited = true; saveProjectDraft();
+  }
+  if (["models","pipeline"].includes(event.target.name) || ["device-selection","route-endpoint","route-budget"].includes(event.target.id))
     saveProjectDraft();
 });
 $("prediction-form").addEventListener("submit", async (event) => {
@@ -990,7 +1140,8 @@ $("prediction-form").addEventListener("submit", async (event) => {
     else analyzeDraft();
     return;
   }
-  if (state.busy || ($("route-purpose").value && flow.route?.action !== "execute")) return;
+  if (flow.stage !== "models" || state.busy || !pipelineChoices().length ||
+      (hasRoutedPipelines() && (flow.plan?.action !== "execute" || !flow.routeToken))) return;
   const smiles = $("smiles").value, protein_sequence = $("protein").value;
   if (!smiles.trim() || !protein_sequence.trim()) { goToStage("input"); updateProfileStatus("화합물과 단백질 서열을 모두 입력하세요.", true); return; }
   const models = [...chosenModels].filter(name => modelCatalog.has(name));
@@ -1003,8 +1154,9 @@ $("prediction-form").addEventListener("submit", async (event) => {
   try {
     const selection = models.length === 1 ? {model: models[0]} : {models};
     const headers = {"Content-Type":"application/json"};
-    if ($("route-purpose").value && flow.routeToken) headers["X-Route-Token"] = flow.routeToken;
-    const run = await api(projectRuns, {method: "POST", headers, body: JSON.stringify({smiles, protein_sequence, device: $("device-selection").value, ...selection})});
+    if (hasRoutedPipelines()) headers["X-Route-Token"] = flow.routeToken;
+    const run = await api(projectRuns, {method: "POST", headers, body: JSON.stringify({smiles, protein_sequence,
+      device: $("device-selection").value, judge_settings:$("plan-judge").value, ...selection})});
     state.submitted = run.run_id;
     if (revision !== flow.revision) { await poll(); return; }
     await selectRun(run.run_id); await poll();
@@ -1047,20 +1199,25 @@ function readProjectDraft() {
 function saveProjectDraft() {
   if (isArchive || state.selected) return;
   const pair = draftPair();
-  const purpose = $("route-purpose").value;
   try {
     if (!pair.smiles && !pair.protein_sequence) { localStorage.removeItem(draftKey); return; }
     localStorage.setItem(draftKey, JSON.stringify({...pair, updatedAt:Date.now(),
       stage:flow.stage === "models" ? "models" : "input", analyzed:flow.profile?.status === "success",
-      models:purpose ? flow.manualModels || defaultModels : [...chosenModels], device:$("device-selection").value,
-      purpose, endpoint:$("route-endpoint").value, budget:$("route-budget").value}));
+      models:flow.manualModels || defaultModels, device:$("device-selection").value,
+      judge_settings:$("plan-judge").value,
+      pipelines:pipelineChoices(), endpoint:$("route-endpoint").value, budget:$("route-budget").value}));
   } catch { /* Editing can continue without browser storage. */ }
 }
 function restoreProjectDraft(draft) {
+  $("plan-judge").value = draft.judge_settings;
   $("smiles").value = draft.smiles;
   $("protein").value = draft.protein_sequence;
-  if (Array.isArray(draft.models)) chosenModels = new Set(draft.models.filter(id => typeof id === "string"));
-  for (const [id, value] of [["device-selection",draft.device],["route-purpose",draft.purpose],
+  if (Array.isArray(draft.models)) flow.manualModels = draft.models.filter(id => typeof id === "string");
+  const choice = draft.pipeline ?? (draft.purpose || (draft.stage === "models" ? "manual" : ""));
+  const choices = Array.isArray(draft.pipelines) ? draft.pipelines : [choice];
+  selectPipelines(choices.includes("manual") ? ["manual"] : choices);
+  chosenModels = new Set(choices.includes("manual") ? flow.manualModels || defaultModels : []);
+  for (const [id, value] of [["device-selection",draft.device],
       ["route-endpoint",draft.endpoint],["route-budget",draft.budget]]) {
     if ([...$(id).options].some(option => option.value === value)) $(id).value = value;
   }
@@ -1077,7 +1234,6 @@ api(projectApi).then(project => {
     try { localStorage.setItem("dti-last-project", project.id); } catch { /* Optional resume shortcut. */ }
   }
 }).catch(() => { $("current-project").textContent = "이름을 불러오지 못했습니다"; });
-$("project-library").href = "/static/index.html" + (isArchive ? "" : "?project=" + projectId) + "#library";
 renderMethods(); convertDisclosures(); initWorkflow();
 countInputs(); loadExamples(); refreshHealth();
 if (isArchive) {
@@ -1091,28 +1247,13 @@ if (isArchive) {
 if (linkedRun) selectRun(linkedRun, {loadInput:!isArchive, preferResult:true, focus:false});
 else if (!resumeOnHistory) $("project-workspace").setAttribute("aria-busy","false");
 poll();
-const tools = element("nav", undefined, "workbench-tools");
-tools.setAttribute("aria-label", "워크벤치 안내");
-document.querySelector(".bottom-row").hidden = true;
-for (const [selector, title] of [["#model-methods", "모델별 예측 방법"], [".readiness", "모델 준비 상태"]]) {
-  const panel = document.querySelector(selector);
-  panel.hidden = true;
-  tools.append(modalAction(title, () => [...panel.childNodes]));
-}
-tools.append(modalAction("에이전트 사용 안내", () => [...document.querySelector(".agent-help > div[hidden]").childNodes]));
-tools.append(modalAction("시스템 평가", () => {
-  const diagram = document.createElement("dta-pipeline");
-  diagram.setAttribute("view", "study");
-  return [diagram];
-}));
-document.querySelector(".rail-resources").append(tools);
-const inputHelp = element("div");
-inputHelp.append(modalAction("입력 안내", () => {
-  return [element("p", "화합물은 단일 분자의 SMILES로 입력하세요."),
+$("input-help").addEventListener("click", () => {
+  const library = element("a", "예시 라이브러리 ↗", "method-link");
+  library.href = "/static/index.html" + (isArchive ? "" : "?project=" + projectId) + "#library";
+  openModal("입력 안내", [element("p", "화합물은 단일 분자의 SMILES로 입력하세요."),
     element("p", "단백질은 FASTA 헤더를 제외한 아미노산 한 글자 서열로 입력하세요."),
-    element("p", "예시를 선택하면 두 입력란이 해당 약물과 단백질로 채워집니다.")];
-}));
-document.querySelector(".input-panel .section-heading").append(inputHelp);
+    element("p", "예시를 선택하면 두 입력란이 해당 약물과 단백질로 채워집니다."), library]);
+});
 document.querySelector('a[href="#model-methods"]').addEventListener("click", event => {
   event.preventDefault(); openModal("모델별 예측 방법", [...$("model-methods").childNodes]);
 });

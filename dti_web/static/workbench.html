@@ -16,6 +16,9 @@
   <script src="/static/workflow.js" defer></script>
   <script src="/static/pair-results.js" defer></script>
   <script src="/static/profile-ui.js" defer></script>
+  <script src="/static/judge-picker.js" defer></script>
+  <script src="/static/judgment-view.js" defer></script>
+  <script src="/static/judgment-results.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
@@ -29,7 +32,7 @@
   <div class="pipeline-bar">
     <nav id="stage-nav" aria-label="분석 단계">
       <button type="button" data-stage="input" aria-current="step"><span class="step-number">1</span><span><strong>입력<span class="nav-detail"> 프로파일</span></strong><small>화합물과 단백질</small></span></button>
-      <button type="button" data-stage="models"><span class="step-number">2</span><span><strong>모델<span class="nav-detail"> 선택</span></strong><small>입력 조건과 실행 계획</small></span></button>
+      <button type="button" data-stage="models"><span class="step-number">2</span><span><strong><span class="nav-full">파이프라인 선택</span><span class="nav-short">경로</span></strong><small>분석 경로와 결과물</small></span></button>
       <button type="button" data-stage="execution"><span class="step-number">3</span><span><strong>실행<span class="nav-detail"> 추적</span></strong><small>작업 상태와 로그</small></span></button>
       <button type="button" data-stage="results"><span class="step-number">4</span><span><strong>결과<span class="nav-detail"> 해석</span></strong><small>예측값과 근거</small></span></button>
     </nav>
@@ -40,7 +43,15 @@
   </dialog>
   <main class="sheet" id="project-workspace" aria-busy="true">
     <p id="project-loading" role="status">저장된 작업을 불러오는 중…</p>
-    <div class="title-row"><div><h1 id="stage-title" tabindex="-1">입력 프로파일</h1><p id="stage-description">분자 구조와 표적 서열을 확인하세요.</p></div><button id="new-run" class="secondary-button" type="button">＋ 새 분석</button></div>
+    <div class="title-row"><div>
+      <span id="verdict-label" hidden>최종 결론</span>
+      <h1 id="stage-title" tabindex="-1">
+        <span id="verdict-signal" aria-hidden="true" hidden><i data-lamp="red"></i><i data-lamp="amber"></i><i data-lamp="green"></i></span>
+        <span id="stage-title-text">입력 프로파일</span>
+      </h1>
+      <p id="stage-description">분자 구조와 표적 서열을 확인하세요.</p></div>
+      <div class="title-actions"><button id="input-help" class="modal-action" type="button" aria-haspopup="dialog">입력 안내</button><button id="new-run" class="secondary-button" type="button">＋ 새 분석</button></div>
+    </div>
     <form id="prediction-form" novalidate>
       <div class="stage-pane input-layout" data-pane="input">
         <section class="input-panel" aria-labelledby="input-heading">
@@ -58,50 +69,67 @@
             <details id="example-details" hidden><summary>예시 출처</summary><div id="example-evidence"></div></details>
           </div>
           <div class="stage-actions"><span id="input-feedback" role="status"></span>
-            <button id="analyze-input" class="primary" type="button">입력 분석</button>
-            <button id="next-models" class="primary" type="button" hidden>모델 선택 <span aria-hidden="true">→</span></button></div>
+            <button id="analyze-input" class="primary" type="button">입력 분석</button></div>
         </section>
         <section class="specimen" aria-labelledby="specimen-heading" hidden>
-          <div class="section-heading"><h2 id="specimen-heading">분석 결과</h2><div class="view-switch" role="group" aria-label="미리보기 대상"><button id="view-protein" type="button" aria-pressed="true">단백질</button><button id="view-drug" type="button" aria-pressed="false">화합물</button></div></div>
+          <div class="section-heading"><h2 id="specimen-heading">입력 구조</h2><div class="view-switch" role="group" aria-label="미리보기 대상"><button id="view-protein" type="button" aria-pressed="true">단백질</button><button id="view-drug" type="button" aria-pressed="false">화합물</button></div></div>
           <div id="preview-body" aria-live="polite"></div>
         </section>
         <section id="preview-profile" aria-labelledby="draft-profile-title" hidden>
-          <div class="section-heading"><h2 id="draft-profile-title">구조·프로파일 상세</h2><div class="evidence-actions"><button type="button" id="refresh-public-evidence" class="secondary-button">공개 DB 근거 조회</button><a id="draft-profile-download" class="download" download="input-profile.json">전체 프로파일 JSON 저장</a></div></div>
+          <div class="section-heading"><h2 id="draft-profile-title">DTI · DTA 입력 요약</h2><a id="draft-profile-download" class="download" download="input-profile.json">프로파일 JSON 저장</a></div>
           <p id="evidence-notice" class="field-hint" role="status"></p>
-          <div id="draft-profile" class="profile-shortcuts">
-            <button type="button" data-profile-view="compound" aria-haspopup="dialog">화합물 특성 <span>↗</span></button>
-            <button type="button" data-profile-view="protein" aria-haspopup="dialog">단백질 구조 <span>↗</span></button>
-            <button type="button" data-profile-view="evidence" aria-haspopup="dialog">모델·실험 근거 <span>↗</span></button>
+          <div id="draft-profile" class="profile-summary" role="group" aria-labelledby="draft-profile-title">
+            <button data-summary="models" type="button" aria-expanded="false" aria-controls="draft-detail"><span id="summary-models">모델별 입력 조건</span><strong></strong><small></small></button>
+            <button data-summary="protein" type="button" aria-expanded="false" aria-controls="draft-detail"><span id="summary-protein">표적 구조와 도킹 포켓</span><strong></strong><small></small></button>
+            <button data-summary="evidence" type="button" aria-expanded="false" aria-controls="draft-detail"><span id="summary-evidence">실험값과 결합 구조</span><strong></strong><small></small></button>
+            <button data-summary="compound" type="button" aria-expanded="false" aria-controls="draft-detail"><span id="summary-compound">리간드 3D와 분자 특성</span><strong></strong><small></small></button>
+          </div>
+          <div id="draft-detail" role="region" aria-labelledby="draft-profile-title" hidden inert><div class="draft-detail-body"></div></div>
+          <div class="stage-actions">
+            <button id="next-models" class="primary" type="button">파이프라인 선택 <span aria-hidden="true">→</span></button>
           </div>
         </section>
       </div>
-      <div class="stage-pane model-layout" data-pane="models" hidden>
-        <section class="model-setup sheet-panel">
-          <a class="map-jump" href="#pipeline-heading">분석 경로 보기 ↓</a>
-          <div class="route-fields">
-            <label>분석 목적<select id="route-purpose"><option value="">직접 모델 선택</option><option value="measurements">기존 실험값 확인</option><option value="ranking">빠른 후보 순위 탐색</option><option value="interaction">상호작용 점수</option><option value="pose">결합 자세 확인</option><option value="ic50_prediction">IC50 예측</option><option value="structure_dta">구조 기반 친화도 (pKd)</option><option value="docking">수용체·포켓 도킹</option></select></label>
-            <label id="endpoint-field" hidden>측정 지표<select id="route-endpoint"><option value="">모든 지표</option><option>IC50</option><option>Ki</option><option>Kd</option><option>EC50</option></select></label>
-            <label id="budget-field" hidden>모델 시간 예산<select id="route-budget"><option value="">제한 없음</option><option value="180">3분</option><option value="900">15분</option><option value="3600">60분</option></select></label>
+      <div class="stage-pane" data-pane="models" hidden>
+        <div class="pipeline-runbar">
+          <div>
+            <p id="run-availability" role="status">실행할 파이프라인을 선택하세요.</p>
+            <p class="field-hint">최종 판정에는 입력 SMILES·단백질 서열, 예측 결과와 실험 측정값을 로그인된 Codex로 보냅니다.</p>
+            <p id="form-note" class="form-note" role="status"></p>
           </div>
-          <fieldset class="field model-field"><legend>사용 모델 <span id="model-selection-count" class="muted"></span></legend>
+          <button id="submit" class="primary" type="submit" disabled aria-describedby="run-availability"><span id="run-label">분석 실행</span><span aria-hidden="true">→</span></button>
+        </div>
+        <div class="model-layout">
+        <section class="pipeline-picker sheet-panel" aria-labelledby="pipeline-heading">
+          <div class="section-heading"><h2 id="pipeline-heading">받을 결과물 <small id="selection-count">복수 선택</small></h2><button id="all-paths" class="text-button" type="button" aria-haspopup="dialog">전체 흐름도 ↗</button></div>
+          <div class="lane-head" aria-hidden="true"><span>방법 도해</span><span>필요한 입력</span><span>처리 단계</span><span>받을 결과물</span></div>
+          <div id="pipeline-options" role="group" aria-labelledby="pipeline-heading"></div>
+          <a class="plan-jump" href="#plan-heading" hidden>선택한 실행 계획 ↓</a>
+        </section>
+        <section class="model-setup sheet-panel plan-panel" aria-labelledby="plan-heading">
+          <div class="section-heading"><h2 id="plan-heading" tabindex="-1">실행 계획</h2><button id="show-readiness" type="button" class="text-button" aria-haspopup="dialog">실행 환경 ↗</button></div>
+          <codex-judge-picker id="plan-judge"></codex-judge-picker>
+          <div id="plan-paths" role="group" aria-label="상세 계획을 볼 파이프라인" hidden></div>
+          <div id="plan-summary" aria-live="polite" aria-atomic="true"></div>
+          <div id="pipeline-preview"></div>
+          <div class="route-fields">
+            <label id="endpoint-field" hidden>측정 지표<select id="route-endpoint"><option value="">모든 지표</option><option>IC50</option><option>Ki</option><option>Kd</option><option>EC50</option></select></label>
+            <label id="budget-field" hidden>모델당 계산 시간 상한<select id="route-budget"><option value="">제한 없음</option><option value="180">3분</option><option value="900">15분</option><option value="3600">60분</option></select></label>
+          </div>
+          <fieldset id="manual-models" class="field model-field" hidden><legend>비교할 모델 <span id="model-selection-count" class="muted"></span></legend>
             <div id="model-selection" class="model-options"><p class="field-hint">모델 목록을 불러오는 중…</p></div>
             <p class="field-hint" id="model-selection-hint">선택한 모델만 순차 실행합니다. Boltz-2는 별도로 선택하세요.</p>
             <a href="#model-methods" class="method-link" aria-haspopup="dialog">모델별 예측 방법 비교 ↗</a>
           </fieldset>
-          <div class="device-field"><label for="device-selection">실행 장치</label><select id="device-selection" name="device" aria-describedby="device-hint"><option value="auto">자동 · 모델별 권장 장치</option><option value="cpu">CPU · 모든 선택 모델</option><option value="cuda">GPU · 모든 선택 모델에 CUDA 강제</option></select></div>
-          <p class="field-hint" id="device-hint" aria-live="polite"></p>
+          <div id="route-summary" aria-live="polite"></div>
+          <div id="plan-device" hidden><div class="device-field"><label for="device-selection">실행 장치</label><select id="device-selection" name="device" aria-describedby="device-hint"><option value="auto">자동 · 모델별 권장 장치</option><option value="cpu">CPU · 모든 선택 모델</option><option value="cuda">GPU · 모든 선택 모델에 CUDA 강제</option></select></div>
+            <p class="field-hint" id="device-hint"></p></div>
         </section>
-        <section class="sheet-panel pipeline-overview" aria-labelledby="pipeline-heading">
-          <div class="section-heading"><h2 id="pipeline-heading" tabindex="-1">분석 경로</h2><button id="all-paths" class="secondary-button" type="button" aria-haspopup="dialog">경로 상세 ↗</button></div>
-          <dta-pipeline id="path-preview" view="current"></dta-pipeline>
-        </section>
-        <section class="sheet-panel plan-panel">
-          <div class="section-heading"><h2>실행 계획</h2><button id="submit" class="primary" type="submit" disabled>예측 실행 <span aria-hidden="true">→</span></button></div>
-          <p id="form-note" class="form-note" role="status"></p><div id="route-summary" aria-live="polite"></div><div id="plan-summary" aria-live="polite"></div>
-        </section>
+        </div>
       </div>
     </form>
     <div class="stage-pane" data-pane="results" hidden>
+      <section id="judgment" class="output-panel judgment" aria-label="최종 결합 판정" aria-live="polite" hidden></section>
       <section id="pair-results" class="output-panel" aria-labelledby="pair-results-heading" hidden>
         <div class="section-heading"><h2 id="pair-results-heading">같은 입력의 모델별 최신 결과</h2><span id="pair-results-count" class="muted"></span></div>
         <div id="pair-results-body"></div>
@@ -123,7 +151,7 @@
     </section>
     <div class="stage-actions"><button id="next-results" class="primary" type="button" disabled>결과 보기 <span aria-hidden="true">→</span></button></div>
     </div>
-    <section class="methods-panel" id="model-methods" aria-labelledby="methods-heading">
+    <section class="methods-panel" id="model-methods" aria-labelledby="methods-heading" hidden>
       <div class="section-heading"><h2 id="methods-heading">모델별 예측 방법</h2></div>
       <p class="methods-intro">모델별 입력 표현과 출력 척도를 비교하세요. 포켓 도킹은 준비된 수용체와 포켓 좌표를 사용합니다.</p>
       <p class="methods-scroll-hint">작은 화면에서는 표를 가로로 움직여 비교할 수 있습니다.</p>
@@ -137,12 +165,11 @@
       <div class="methods-explanations" id="methods-explanations"></div>
       <p class="methods-note">CNN·그래프·3D는 입력을 처리하는 방법이고, IC50·Kd·상호작용 점수는 학습한 예측 대상입니다. IC50로 학습한 CNN이나 그래프 모델도 IC50를 예측할 수 있습니다. 현재 CNN·MPNN 체크포인트의 정확한 예측 대상은 추가 확인이 필요하며, 모든 모델의 conformal 예측 구간은 아직 미보정 상태입니다.</p>
     </section>
-    <section class="bottom-row">
-      <div class="readiness"><div class="section-heading"><h2>모델 준비 상태</h2><button id="refresh" class="text-button" type="button">새로고침</button></div><div id="model-state">로컬 체크포인트를 확인하고 있습니다.</div><div id="setup-command" hidden></div></div>
-      <details class="agent-help"><summary>에이전트에게 요청하려면</summary><p>이 프로젝트를 연 에이전트에게 SMILES와 단백질 서열을 전달하고 “predict-dta 스킬로 예측해줘”라고 요청하세요. 실행 결과와 로그가 이 화면에도 표시됩니다.</p><p>웹 버튼은 같은 도구를 실행하는 로컬 워크플로입니다. 별도 LLM 호출은 없으며, 로그의 스킬 로드는 실제 문서 로드를 뜻합니다.</p></details>
-    </section>
+    <template id="readiness-content">
+      <button id="refresh" type="button" class="text-button">새로고침</button>
+      <div id="model-state" aria-live="polite">로컬 체크포인트를 확인하고 있습니다.</div><div id="setup-command" hidden></div>
+    </template>
   </main>
-  <footer class="rail-resources"><a id="project-library" href="/static/index.html#library">예시 라이브러리 ↗</a></footer>
   <dialog id="info-modal" class="info-modal" aria-labelledby="modal-title">
     <div class="modal-heading"><h2 id="modal-title">상세 설명</h2><button id="modal-close" class="modal-close" type="button" autofocus aria-label="설명 닫기">닫기 ×</button></div>
     <div id="modal-body" class="modal-body"></div>

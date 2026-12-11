@@ -45,9 +45,9 @@ const DtaMethodMap = (() => {
   add("precision","정밀 비교 필요?","validation","planned",null,"자유에너지 계산 여부",
     "비교할 복합체와 계산 예산을 검토해 자유에너지 계산을 요청하거나 현재 근거를 통합 단계로 반환합니다.",3.5,6,agents.verifier);
   add("integrate","근거 통합","validation","partial","모델별 결과 수집기","출처·척도·검증 상태를 갖춘 근거 묶음",
-    "현재는 모델별 출력과 오류를 보존합니다. 계획된 통합 단계에서는 지표가 호환되는 결과끼리 비교하고 실험·구조·네트워크 근거와 불일치를 기록합니다.",2,8.45);
-  add("conclusion","결합 예측·근거 보고","validation","planned",null,"결합 예측·신뢰도·불일치 또는 보류 사유",
-    "표적·실험 지표별 근거, 불확실성, 해결되지 않은 충돌을 최종 보고에 함께 표시합니다.",2,9.45);
+    "실행 결과와 실험 측정값에 원래 지표, 단위, 출처를 붙여 최종 판정 입력으로 저장합니다.",2,8.45);
+  add("conclusion","최종 결합 판정","validation","ready","Codex 판정 에이전트","Kd 기준 충족·미달 예측 또는 판정 보류",
+    "Codex가 해당 실행의 근거를 읽고 실험 Kd가 1 µM 이하일지 판정합니다. 인용한 관측값과 보류 사유를 결과 화면에 표시합니다.",2,9.45);
 
   const criteria = {
     A:"후보 순위를 비교할 때 CNN 또는 MPNN 중 적격 모델 하나를 선택합니다.",
@@ -99,13 +99,13 @@ const DtaMethodMap = (() => {
   const graph = {title:"분석 경로", caption:"A–I 방법 카탈로그 · 각 방법을 선택하면 사용 조건을 볼 수 있습니다.", responsibility:"설계 책임", edges:dependencies};
 
   const purposes = {
-    structure_dta:{name:"구조 기반 친화도", model:"D", family:"D", caption:"서열이 일치하는 실험 표적 사슬과 약물 그래프로 CASTER-DTA의 pKd를 예측합니다."},
-    docking:{name:"포켓 도킹", model:"E1", family:"E1", caption:"등록한 수용체와 포켓에서 GNINA 또는 Vina로 자세와 점수를 계산합니다."},
-    measurements:{name:"기존 실험값", caption:"요청한 지표의 측정 기록을 확인합니다. 기록이 부족하면 조회 또는 원자료 검토로 마칩니다."},
-    ranking:{name:"후보 순위", caption:"CNN과 MPNN 중 입력 조건과 예산에 맞는 모델 하나로 후보 순위를 비교합니다."},
-    interaction:{name:"상호작용 점수", model:"pairScore", family:"C1", caption:"ConPLex로 약물–표적 한 쌍의 상호작용 점수를 구합니다."},
-    pose:{name:"결합 자세", model:"F", family:"F", caption:"동일 리간드와 표적 사슬의 실험 구조를 먼저 확인합니다. 조회 후 일치 기록이 없을 때 복합체 예측을 검토합니다."},
-    ic50_prediction:{name:"IC50 예측", model:"F", family:"F", caption:"Boltz-2가 예측한 IC50 척도와 모델 출력을 기록합니다."}
+    measurements:{name:"기존 실험값", input:"화합물·표적 식별자", method:"실험 기록 대조", output:"조건별 실험 측정값", scale:"Ki · Kd · IC50 · EC50", caption:"측정 지표와 실험 조건이 맞는 기록을 원문 출처와 함께 확인합니다."},
+    interaction:{name:"상호작용 점수", model:"pairScore", family:"C1", input:"화합물·표적 서열", method:"분자·서열 표현 비교", output:"상호작용 점수", scale:"코사인 유사도 · 무단위", caption:"ConPLex가 한 쌍의 표현을 비교합니다. 값이 클수록 모델이 더 높은 상호작용 점수를 부여한 쌍입니다."},
+    ranking:{name:"후보 순위", input:"화합물·표적 서열", method:"서열·그래프 DTA", output:"후보 비교용 점수", scale:"모델 고유 척도", caption:"CNN 또는 MPNN으로 한 쌍의 원시 점수를 계산합니다. 후보 간 비교에는 같은 모델을 사용하며, 체크포인트의 실험 지표는 미확인입니다."},
+    structure_dta:{name:"구조 기반 친화도", model:"D", family:"D", input:"화합물·표적 3D 사슬", method:"구조 기반 DTA", output:"예측 결합 친화도", scale:"pKd · −log₁₀(Kd/M)", caption:"CASTER-DTA가 약물 그래프와 서열이 일치하는 표적 사슬의 좌표로 결합 해리 상수를 예측합니다."},
+    ic50_prediction:{name:"IC50 예측", model:"F", family:"F", input:"화합물·표적 서열", method:"복합체·활성 예측", output:"예측 억제 농도", scale:"log₁₀(IC50/µM)", caption:"Boltz-2가 예측한 IC50를 로그 척도로 기록합니다. 억제 농도는 같은 척도의 실험값과 비교할 수 있습니다."},
+    pose:{name:"결합 자세", model:"F", family:"F", input:"화합물·표적 서열", method:"실험 구조 대조·공동 접힘", output:"복합체 3D 구조", scale:"실험 PDB 또는 예측 CIF", caption:"동일 리간드와 표적 사슬의 실험 구조를 먼저 찾습니다. 일치 기록이 없으면 Boltz-2 복합체 예측을 검토합니다."},
+    docking:{name:"포켓 도킹", model:"E1", family:"E1", input:"리간드·표적 서열", method:"포켓 준비·자세 탐색", output:"도킹 자세와 점수", scale:"자세 좌표 · 엔진별 점수", caption:"등록된 포켓을 재사용하거나 실험 구조의 결합 부위에서 포켓을 준비합니다. Vina 또는 GNINA로 자세를 탐색하고 저장된 자세는 RF-Score로 추가 평가할 수 있습니다."}
   };
   function purposeFlow(id) {
     const purpose = purposes[id];

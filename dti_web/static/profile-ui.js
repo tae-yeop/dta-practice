@@ -152,7 +152,16 @@ function compoundPanel(compound, drug) {
   return panel;
 }
 
-function proteinPanel(protein, target) {
+function profilePocket(profile) {
+  const model = profile.models?.Vina || profile.models?.GNINA;
+  const check = model?.checks?.find(item => item.rule === "prepared_pocket");
+  if (check?.status === "pass") return {label: "도킹 포켓 준비됨", detail: check.observed};
+  if (check?.code === "POCKET_NOT_READY") return {label: "도킹 포켓 미등록", detail: check.description};
+  if (check?.status === "fail") return {label: "도킹 포켓 검증 실패", detail: check.description};
+  return {label: "도킹 포켓 미확인"};
+}
+
+function proteinPanel(protein, target, pocket) {
   const panel = element("div", undefined, "profile-columns"), details = element("div");
   const ref = protein.reference_structures?.records?.[0];
   if (ref) {
@@ -179,7 +188,9 @@ function proteinPanel(protein, target) {
         "이 프로파일에 저장된 실험 구조 좌표가 없습니다."));
   }
   if (target?.source_url) details.append(profileLink("UniProt · " + target.accession, "https://www.uniprot.org/uniprotkb/" + encodeURIComponent(target.accession)));
-  details.append(element("h4", "아미노산 조성"), element("p", Object.entries(protein.residue_counts).map(([aa, count]) => aa + " " + count).join(" · "), "residue-counts"));
+  details.append(element("h4", pocket.label));
+  if (pocket.detail) details.append(element("p", pocket.detail));
+  details.append(element("h4", "아미노산 조성"), element("p", Object.entries(protein.residue_counts || {}).map(([aa, count]) => aa + " " + count).join(" · "), "residue-counts"));
   panel.append(details);
   return panel;
 }
@@ -197,81 +208,178 @@ function showRunComplex(runId) {
   $("modal-body").append(complexPanel(projectRuns + "/" + runId + "/complex.cif"));
 }
 
-function evidencePanel(profile) {
-  const panel = element("div");
-  if (profile.public_evidence) {
-    const labels = {matched:"기록 확인", no_match:"조회 범위에서 일치 없음", not_queried:"미조회",
-      unresolved:"식별 정보 미확정", failed:"조회 실패"};
-    for (const [key, title] of [["assays","PubChem 실험 기록"], ["structures","동일 리간드의 실험 구조"]]) {
-      const report = profile.public_evidence[key];
-      if (!report) continue;
-      panel.append(element("h3", title + " · " + (labels[report.status] || report.status)));
-      if (report.retrieved_at) panel.append(element("p", date(report.retrieved_at) +
-        (key === "assays" && report.matched_assays != null ? " · 대상 실험 " + report.matched_assays + "건 중 " + report.reviewed_assays + "건 상세 조회" : ""), "field-hint"));
-      if (report.reason || report.refresh_error) panel.append(element("p", report.refresh_error ? "갱신 실패 · 저장된 기록 표시 · " + report.refresh_error : report.reason));
-      if (report.cache_error) panel.append(element("p", "로컬 저장 실패 · " + report.cache_error));
-      if (report.records.length && key === "structures") panel.append(element("p", "입력 리간드와 접촉한 표적 사슬입니다. 실험 구성체의 변이·절단 여부는 개별 엔트리에서 확인하세요.", "field-hint"));
-      const list = element("ul", undefined, "public-records");
-      for (const r of report.records) {
-        const li = element("li");
-        if (key === "assays") {
-          const value = r.kind === "quantitative" ? [r.endpoint, r.relation || "관계 미확인", r.value, r.unit].join(" ") :
-            [r.endpoint, r.summary_value_um ? r.summary_value_um + " µM (요약값·관계 미확인)" : r.outcome].filter(Boolean).join(" · ");
-          li.append(profileLink("AID " + r.aid, r.source_url), element("strong", value), element("p", r.assay),
-            element("small", ({species_supported:"기재 생물종 일치",accession_only:"표적 accession 일치",variant_mentioned:"변이 기재 · 검토 필요",
-              organism_requires_review:"실험 생물종 검토 필요"}[r.target_context] || "표적 accession 일치") + " · 구성체 미검증" + (r.validity_comment ? " · " + r.validity_comment : "")));
-        } else li.append(profileLink("PDB " + r.pdb_id, r.source_url), element("span", "사슬 " + r.chain + " · 리간드 " + r.ccd));
-        list.append(li);
-      }
-      if (list.childElementCount) panel.append(list);
-    }
+function lookupNote(report, empty) {
+  if (report?.status === "matched") return "";
+  return {no_match: empty, failed: "조회에 실패했습니다.", unresolved: "화합물 또는 단백질 식별자를 확인할 수 없습니다.",
+    not_queried: "아직 공개 DB를 조회하지 않았습니다."}[report?.status] || "저장된 조회 정보가 없습니다.";
+}
+
+function appendLookupStatus(section, report, empty) {
+  const message = lookupNote(report, empty);
+  if (message) section.append(element("p", message));
+  if (report?.refresh_error) section.append(element("p", "최근 갱신에 실패해 이전 조회 결과를 표시합니다.", "lookup-warning"));
+  if (report?.reason || report?.cache_error) section.append(element("small", report.cache_error ? "저장 실패 · " + report.cache_error : report.reason));
+  if (report?.retrieved_at) section.append(element("small", "조회 " + date(report.retrieved_at), "lookup-time"));
+}
+
+function assayRow(record) {
+  const row = element("li", undefined, "assay-row");
+  const main = element("div"), source = element("div", undefined, "assay-source");
+  const detail = record.kind === "quantitative";
+  const value = detail ? [record.relation, record.value, record.unit].filter(v => v != null && v !== "").join(" ")
+    : record.summary_value_um != null ? record.summary_value_um + " µM" : record.outcome || "값 미기재";
+  main.append(element("strong", [record.endpoint, value].filter(Boolean).join(" ")));
+  const kind = detail ? "상세표" : record.kind === "summary_measurement" ? "요약값" : "활성 기록";
+  main.append(element("span", kind, detail ? "record-kind detailed" : "record-kind"));
+  if (record.assay) main.append(element("p", record.assay));
+  const context = {species_supported:"실험 생물종 일치", accession_only:"표적 식별자 일치",
+    variant_mentioned:"변이 단백질 포함 여부 확인 필요", organism_requires_review:"실험 생물종 확인 필요"}[record.target_context];
+  const notes = [context, (!record.relation && (detail || record.kind === "summary_measurement")) ? "등호·부등호 미확인" : null,
+    record.construct === "verified" ? "실험 구성체 확인" : null, record.validity_comment].filter(Boolean);
+  if (notes.length) main.append(element("small", notes.join(" · ")));
+  if (record.aid) source.append(profileLink("AID " + record.aid + " ↗", "https://pubchem.ncbi.nlm.nih.gov/bioassay/" + encodeURIComponent(record.aid)));
+  if (record.source_url) source.append(profileLink("원자료 CSV", record.source_url));
+  row.append(main, source);
+  return row;
+}
+
+function assayBrowser(records) {
+  const section = element("section", undefined, "assay-browser");
+  const toolbar = element("div", undefined, "assay-toolbar"), filters = element("div", undefined, "assay-filters");
+  function select(label, options) {
+    const wrapper = element("label", label), control = element("select");
+    for (const [value, name] of options) control.add(new Option(name, value));
+    wrapper.append(control); filters.append(wrapper); return control;
   }
+  const endpointNames = {Kd:"Kd · 결합 해리 상수", Ki:"Ki · 억제 상수", IC50:"IC50 · 반수 억제 농도", EC50:"EC50 · 반수 유효 농도"};
+  const endpoints = [...new Set(records.map(r => r.endpoint || ""))].sort();
+  const endpoint = select("측정 지표", [["all","모든 지표"], ...endpoints.map(e => [e, endpointNames[e] || e || "지표 미기재"])]);
+  const scope = select("기록 유형", [["all","전체 기록"],["detail","상세표의 측정값"],["summary","요약·활성 기록"]]);
+  toolbar.append(element("h3", "실험별 측정값"), filters);
+  const list = element("ul", undefined, "assay-list"), page = element("div", undefined, "assay-pages");
+  const count = element("span"); count.setAttribute("role","status");
+  const previous = profileButton("이전", () => { start -= size; draw(); });
+  const next = profileButton("다음", () => { start += size; draw(); });
+  page.append(count, previous, next);
+  const sorted = [...records].sort((a,b) => Number(b.kind === "quantitative") - Number(a.kind === "quantitative"));
+  const size = 4;
+  let start = 0;
+  function draw() {
+    const rows = sorted.filter(r => (endpoint.value === "all" || (r.endpoint || "") === endpoint.value)
+      && (scope.value === "all" || (r.kind === "quantitative") === (scope.value === "detail")));
+    list.replaceChildren(...rows.slice(start, start + size).map(assayRow));
+    count.textContent = rows.length ? "총 " + rows.length + "건 중 " + (start + 1) + "–" + Math.min(start + size,rows.length) + "건" : "선택한 조건에 해당하는 기록이 없습니다.";
+    previous.disabled = start === 0; next.disabled = start + size >= rows.length;
+    previous.hidden = next.hidden = rows.length <= size;
+  }
+  filters.addEventListener("change", () => { start = 0; draw(); });
+  section.append(toolbar, list, page);
+  if (records.every(r => r.construct === "not_verified"))
+    section.append(element("small", "실험에 사용한 단백질의 변이·절단 여부는 확인되지 않았습니다."));
+  draw();
+  return section;
+}
+
+function evidencePanel(profile, refreshPublic) {
+  const panel = element("div", undefined, "pair-research");
+  if (profile.evidence_policy === "blind") {
+    panel.append(element("p", "블라인드 실행에서는 이 입력 쌍의 실험값과 문헌을 조회하지 않습니다."));
+    return panel;
+  }
+  const evidence = profile.public_evidence || {}, assays = evidence.assays, structures = evidence.structures;
+  const records = assays?.records || [];
+  const heading = element("div", undefined, "research-heading");
+  const drug = profile.catalog?.compound?.matches?.[0], target = profile.catalog?.protein?.matches?.[0];
+  heading.append(element("h3", [drug?.name || "입력 화합물", target?.name?.split(" / ")[0] || "입력 단백질"].join(" × ")));
+  if (refreshPublic) {
+    const refresh = profileButton(assays?.retrieved_at || structures?.retrieved_at ? "공개 DB 다시 조회" : "공개 DB 조회", async () => {
+      refresh.disabled = true; refresh.textContent = "조회 중…";
+      await refreshPublic();
+      if (refresh.isConnected) { refresh.disabled = false; refresh.textContent = "공개 DB 다시 조회"; }
+    });
+    heading.append(refresh);
+  }
+  const overview = element("div", undefined, "research-overview");
+  const counts = element("section"), structure = element("section");
+  counts.append(element("h4", "PubChem에서 찾은 실험"));
+  if (assays?.status === "matched") {
+    const kd = records.filter(r => r.endpoint === "Kd");
+    const kdDetailed = kd.filter(r => r.kind === "quantitative").length;
+    const kdSummary = kd.filter(r => r.kind === "summary_measurement").length;
+    const facts = [["일치한 실험", assays.matched_assays], ["조회한 상세표", assays.reviewed_assays],
+      ["상세표의 Kd 값", kdDetailed]];
+    const grid = element("dl", undefined, "research-counts");
+    for (const [label, n] of facts) {
+      const cell = element("div"); cell.append(element("dt", label), element("dd", n == null ? "미기록" : n + "건")); grid.append(cell);
+    }
+    counts.append(grid);
+    if (kdSummary) counts.append(element("p", "요약에만 표시된 Kd(결합 해리 상수) " + kdSummary + "건", "kd-summary"));
+  }
+  appendLookupStatus(counts, assays, "조회 범위에서 이 쌍의 실험을 찾지 못했습니다.");
+  structure.append(element("h4", "결합 구조와 문헌"));
   const pairs = profile.catalog?.pair?.matches || [];
   for (const pair of pairs) {
-    panel.append(element("h3", "카탈로그 상호작용 근거"), element("p", pair.note));
-    if (pair.evidence_url) panel.append(profileLink("상호작용 출처", pair.evidence_url));
+    const pdb = pair.evidence_url?.match(/^https:\/\/(?:www1?\.)?rcsb\.org\/structure\/([a-z\d]{4})\/?$/i);
+    if (pair.evidence_url) structure.append(profileLink(pdb ? "예시에 연결된 구조 · PDB " + pdb[1] + " ↗" : "예시에 연결된 문헌·DB ↗", pair.evidence_url));
+    else if (pair.note) structure.append(element("p", pair.note));
   }
-  const labels = {protein_family_domains_isoforms: "단백질 주석", structures_pockets_ligands: "추가 구조·포켓 주석",
-    experimental_assays_exact_pair: "입력 쌍의 실험 측정", experimental_assays_similar_pairs: "유사 쌍의 실험 측정"};
-  const states = {not_queried: "자료 미연결", unpublished: "비공개", failed: "조회 실패", no_match: "일치 없음"};
-  const facts = [];
+  for (const r of structures?.records || [])
+    structure.append(profileLink("접촉 구조 · PDB " + r.pdb_id + " · 사슬 " + r.chain + " · " + r.ccd, r.source_url));
+  appendLookupStatus(structure, structures, "동일 화합물 자동 검색에서 일치하는 구조를 찾지 못했습니다.");
+  overview.append(counts, structure); panel.append(heading, overview);
+  if (records.length) panel.append(assayBrowser(records));
+  const labels = {protein_family_domains_isoforms:"단백질 주석", structures_pockets_ligands:"구조·포켓 주석",
+    experimental_assays_exact_pair:"같은 입력 쌍의 측정값", experimental_assays_similar_pairs:"유사한 쌍의 측정값"};
+  const states = {unpublished:"비공개", failed:"조회 실패", no_match:"일치하는 기록 없음"};
   for (const [key, report] of Object.entries(profile.enrichment || {})) {
-    facts.push([labels[key] || key, states[report.status] || (report.records?.length || 0) + "건"]);
+    if (!report.records?.length && !states[report.status]) continue;
+    panel.append(element("h4", "로컬 자료 · " + (labels[key] || key)));
+    if (states[report.status]) panel.append(element("p", states[report.status]));
     for (const record of report.records || []) {
-      panel.append(element("h4", (labels[key] || key) + " · " + record.reference_id),
+      panel.append(element("strong", record.reference_id),
         profileFacts(Object.entries(record).filter(([k]) => !["pair_id","sequence_sha256","reference_id"].includes(k))
-          .map(([k, v]) => [k, typeof v === "object" ? JSON.stringify(v) : v])), element("p", report.source, "field-hint"));
+          .map(([k,v]) => [k, typeof v === "object" ? JSON.stringify(v) : v])));
     }
+    if (report.source) panel.append(element("small", report.source));
   }
-  panel.append(element("h3", "추가 근거 자료"), profileFacts(facts), ...profileModelNodes(profile));
   return panel;
 }
 
-function renderInputProfile(body, profile, {complexUrl, selectedView = "compound", onSelect} = {}) {
+function profileSections(profile, complexUrl, refreshPublic) {
+  const drug = profile.catalog?.compound?.matches?.[0], target = profile.catalog?.protein?.matches?.[0];
+  const views = [];
+  if (Object.keys(profile.models || {}).length) views.push(["models", "모델별 입력 조건", () => {
+    const panel = element("div");
+    panel.append(...profileModelNodes(profile));
+    return panel;
+  }]);
+  if (profile.protein) views.push(["protein", "표적 구조와 도킹 포켓", () => proteinPanel(profile.protein, target, profilePocket(profile))]);
+  if (profile.public_evidence || profile.enrichment || profile.catalog || profile.models)
+    views.push(["evidence", "실험값과 결합 구조", () => evidencePanel(profile, refreshPublic)]);
+  if (profile.compound) views.push(["compound", "리간드 3D와 분자 특성", () => compoundPanel(profile.compound, drug)]);
+  if (complexUrl) views.push(["complex", "예측 복합체", () => complexPanel(complexUrl)]);
+  return views;
+}
+
+function renderInputProfile(body, profile, complexUrl) {
   body.replaceChildren();
   for (const error of profile.errors || (profile.error ? [profile.error] : [])) {
     body.append(element("p", (error.field === "smiles" ? "화합물 · " : error.field === "protein_sequence" ? "단백질 · " : "") +
       (fixes[error.code]?.[0] || error.message)));
   }
-  const drug = profile.catalog?.compound?.matches?.[0], target = profile.catalog?.protein?.matches?.[0];
-  const views = [];
-  if (profile.compound) views.push(["compound", "화합물", () => compoundPanel(profile.compound, drug)]);
-  if (profile.protein) views.push(["protein", "단백질 구조", () => proteinPanel(profile.protein, target)]);
-  if (complexUrl) views.push(["complex", "예측 복합체", () => complexPanel(complexUrl)]);
-  if (Object.keys(profile.models || {}).length) views.push(["evidence", "모델·근거", () => evidencePanel(profile)]);
+  const views = profileSections(profile, complexUrl);
   if (views.length) {
     const bar = element("div", undefined, "profile-tabs"), content = element("div", undefined, "profile-content");
     bar.setAttribute("role", "tablist"); bar.setAttribute("aria-label", "입력 프로파일 항목");
-    const prefix = body.id === "modal-body" ? "profile" : body.id;
+    const prefix = "profile";
     content.id = prefix + "-content"; content.setAttribute("role", "tabpanel");
     function select(index) {
       for (const [i, button] of [...bar.children].entries()) {
         button.setAttribute("aria-selected", String(i === index)); button.tabIndex = i === index ? 0 : -1;
       }
       content.setAttribute("aria-labelledby", bar.children[index].id);
-      const [view, , makePanel] = views[index];
+      const [, , makePanel] = views[index];
       content.replaceChildren(makePanel());
-      onSelect?.(view);
     }
     views.forEach(([view, label], i) => {
       const tab = profileButton(label, () => select(i)); tab.id = prefix + "-tab-" + i;
@@ -284,7 +392,7 @@ function renderInputProfile(body, profile, {complexUrl, selectedView = "compound
       });
       bar.append(tab);
     });
-    body.append(bar, content); select(Math.max(0, views.findIndex(([key]) => key === selectedView)));
+    body.append(bar, content); select(Math.max(0, views.findIndex(([key]) => key === "compound")));
   }
   if (profile.schema_version === "1.0" && profile.original) {
     body.append(profileButton("이전 입력으로 최신 프로파일 열기", () => showProfile("/api/profile", {method: "POST",
