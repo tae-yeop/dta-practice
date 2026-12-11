@@ -9,6 +9,7 @@ import math
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import tempfile
@@ -69,7 +70,16 @@ def load_pocket(sequence):
         allowed = _allowed_pockets.get()
         if allowed == frozenset():
             raise ToolError("POCKET_NOT_READY", "No independent pocket approved for this sample.")
+        pointer = folder / "site-id"
+        identity = None
+        if pointer.exists():
+            identity = pointer.read_text(encoding="ascii")
+            if not re.fullmatch("[0-9a-f]{64}", identity):
+                raise ValueError("Invalid pocket reference.")
+            folder = pockets_root() / "sites" / key / identity
         raw = (folder / "pocket.json").read_bytes()
+        if identity and hashlib.sha256(raw).hexdigest() != identity:
+            raise ValueError("Pocket manifest digest mismatch.")
         if allowed is not None and hashlib.sha256(raw).hexdigest() not in allowed:
             raise ToolError("POCKET_NOT_READY", "The registered pocket differs from the approved manifest.")
         pocket = json.loads(raw)
@@ -85,6 +95,8 @@ def load_pocket(sequence):
                 raise ValueError("Expected three finite box coordinates and positive dimensions.")
         return receptor, pocket
     except FileNotFoundError as exc:
+        if (pockets_root() / key).is_dir():
+            raise ToolError("INVALID_POCKET", "등록된 포켓의 수용체 또는 메타데이터 파일이 없습니다.") from exc
         raise ToolError("POCKET_NOT_READY", "이 표적 서열에 등록된 수용체와 포켓이 없습니다.") from exc
     except (KeyError, TypeError, ValueError, OSError) as exc:
         raise ToolError("INVALID_POCKET", f"Invalid docking pocket: {exc}") from exc

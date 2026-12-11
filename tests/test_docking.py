@@ -64,6 +64,60 @@ def test_gnina_requires_all_three_finite_pose_scores(tmp_path):
         parse_poses(path, "GNINA")
 
 
+def test_ca2_setup_reuses_experimental_site_and_retains_zinc(tmp_path, monkeypatch):
+    from dti_tool.docking import blind_pockets
+    from dti_tool.pocket_setup import prepare_pocket
+    monkeypatch.setenv("DTI_DOCKING_POCKETS", str(tmp_path))
+    seq = json.loads((PROJECT / "examples/requests/methazolamide-ca2.json").read_text())["protein_sequence"]
+    profile = profile_input("CCO", seq)
+    readiness = {"Vina": "ready"}
+    route = route_models(profile, "docking", readiness=readiness, allow_pocket_setup=True)
+    assert route["prepare_pocket"] and route["selected_models"] == ["Vina"]
+    assert route_models(profile, "docking", 1, readiness=readiness, allow_pocket_setup=True)["action"] == "no_candidate"
+    assert route_models({**profile, "evidence_policy":"blind"}, "docking", readiness=readiness,
+                        allow_pocket_setup=True)["action"] == "no_candidate"
+    with blind_pockets([]), pytest.raises(ToolError):
+        prepare_pocket(seq)
+    pocket = prepare_pocket(seq)
+    receptor, _ = load_pocket(seq)
+    atoms = receptor.read_text().splitlines()
+    assert pocket["reference_ligand"] == "MZM" and pocket["retained_metals"] == ["A:ZN301"]
+    assert any(a.endswith(" Zn") for a in atoms) and all(" MZM " not in a for a in atoms)
+    stamp = receptor.stat().st_mtime_ns
+    assert prepare_pocket(seq) == pocket and receptor.stat().st_mtime_ns == stamp
+    assert not route_models(profile_input("CCN", seq), "docking", readiness=readiness,
+                            allow_pocket_setup=True).get("prepare_pocket")
+    with pytest.raises(ToolError) as error:
+        prepare_pocket("ACDE", cif_path=PROJECT / "examples/structures/5C8I.cif.gz", chain="A", ligand="MZM")
+    assert error.value.code == "POCKET_SITE_REQUIRED"
+
+
+def test_missing_experimental_structure_reported_in_run(tmp_path, monkeypatch):
+    from dti_tool.runs import create_run, execute_run, get_run
+    monkeypatch.setenv("DTI_DOCKING_POCKETS", str(tmp_path / "pockets"))
+    monkeypatch.setattr("dti_tool.pocket_setup._search", lambda *args: [])
+    args = {"smiles": "CCO", "protein_sequence": "ACDEFGHIKLMNPQRSTVWY", "model": "Vina"}
+    profile = profile_input(args["smiles"], args["protein_sequence"])
+    route = route_models(profile, "docking", readiness={"Vina":"ready"}, allow_pocket_setup=True)
+    run_id = create_run(args, plan=route)["run_id"]
+    result = execute_run(run_id)
+    assert result["status"] == "error" and result["error"]["code"] == "POCKET_STRUCTURE_REQUIRED"
+    assert any(event["event"] == "pocket.failed" for event in get_run(run_id)["events"])
+
+
+def test_failed_pocket_setup_preserves_other_model_execution(monkeypatch):
+    from dti_tool.core import execute_tool
+    calls = []
+    def record_call(**kwargs):
+        calls.append(kwargs["model"])
+        return {"status": "success"}
+    monkeypatch.setattr("dti_tool.core._predict_dta", record_call)
+    result = execute_tool({"smiles":"CCO", "protein_sequence":"ACDE", "models":["Vina","CNN_CNN_BindingDB"]},
+                          preparation_errors={"Vina": ToolError("POCKET_SITE_REQUIRED", "Select a binding site.")})
+    assert calls == ["CNN_CNN_BindingDB"] and result["status"] == "partial"
+    assert result["results"][0]["error"]["code"] == "POCKET_SITE_REQUIRED"
+
+
 def test_run_pose_download_is_scoped_to_saved_engine_and_job(tmp_path, monkeypatch):
     from starlette.testclient import TestClient
     from dti_tool.runs import create_run, finish_run

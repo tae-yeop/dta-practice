@@ -26,6 +26,20 @@ GNINA는 Linux x86-64에서 같은 프로젝트 환경과 포켓을 준비하고
 
 ## 다른 표적 등록
 
+워크벤치에서 ‘도킹 자세와 점수’를 선택하면 기존 포켓을 우선 사용한다. 입력 제한 중 포켓만 미등록이고 실행 가능한 엔진이 있으면 **포켓 준비 후 분석 실행** 버튼이 표시된다. 실행 추적에서 준비 상태를 볼 수 있다. 준비에 실패하면 해당 모델에 오류가 기록되며 다른 선택 모델은 계속 실행된다.
+
+준비 작업은 번들 실험 구조를 우선 사용한다. 사람 CA2(P00918)에는 [5C8I](https://www.rcsb.org/structure/5C8I) A 사슬의 methazolamide(MZM) 좌표를 사용한다. 수용체에서 MZM과 결정수를 제거하고 포켓의 Zn을 보존한다. MZM 입력은 알려진 결합 부위에서의 재도킹이다. 기본 Vina 점수는 금속 배위나 실험 친화도의 검증값이 아니다.
+
+번들 참조가 없으면 RCSB에서 표적 accession 또는 입력 서열로 검색한다. 친화도 주석이 있는 실험 구조 후보 최대 6건을 검사하고, 입력과 일치하는 사슬 또는 연속 도메인에 참조 리간드가 접촉하는지 확인한다. 선택한 구조, 참조 리간드, 접촉 잔기, 금속, 검색 영역, 파일 해시는 포켓 기록에 남는다. 알려진 부위를 찾지 못하면 구조 또는 부위 지정이 필요하다고 표시한다. 추론과 블라인드 평가에서는 구조를 다운로드하지 않는다.
+
+```powershell
+.\.venv\Scripts\python scripts/prepare_docking_pocket.py --input examples/requests/methazolamide-ca2.json
+.\.venv\Scripts\python scripts/prepare_docking_pocket.py --input pair.json --online
+.\.venv\Scripts\python scripts/prepare_docking_pocket.py --input pair.json --cif structure.cif --chain A --ligand MZM
+```
+
+자동 준비 자료는 서열 및 구조·부위·준비 결과의 해시로 저장하고 같은 표적의 후속 입력에서 재사용한다. 한 서열에 대한 기본 부위와 다른 부위를 시험하려면 별도의 `DTI_DOCKING_POCKETS`를 지정한다.
+
 `DTI_DOCKING_POCKETS` 또는 기본 `.model-cache/docking-pockets` 아래에 정규화한 전체 단백질 서열의 SHA-256으로 디렉터리를 만든다. 예제가 생성한 `receptor.pdbqt`와 `pocket.json`이 등록 형식이다. 수용체 파일은 리간드를 제거하고 필요한 보조인자와 양성자화 상태를 검토해 준비한다.
 
 | pocket.json 필드 | 내용 |

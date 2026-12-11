@@ -212,6 +212,7 @@
       "accession": "P00918",
       "category": "documented_interaction",
       "evidence_url": "https://www.rcsb.org/structure/3HS4",
+      "complex": {"pdb_id": "3HS4", "chain": "A", "ccd": "AZM", "ccd_inchikey": "BZKPWHYZMXOIDC-UHFFFAOYSA-N"},
       "note": "CA2는 아연을 사용하는 효소입니다. 현재 입력은 서열뿐이며 금속·용매·3D 구조를 직접 입력하지 않습니다.",
       "reference_affinity": null
     },
@@ -221,6 +222,7 @@
       "accession": "P00918",
       "category": "documented_interaction",
       "evidence_url": "https://www.rcsb.org/structure/5C8I",
+      "complex": {"pdb_id": "5C8I", "chain": "A", "ccd": "MZM", "ccd_inchikey": "FLOSMHQXBMRNHR-DAXSKMNVSA-N"},
       "note": "PubChem CID 4100의 구조 표기를 그대로 사용합니다. CA2 복합체 문헌은 상호작용 근거이며 이 모델의 정답값은 아닙니다.",
       "reference_affinity": null
     },
@@ -230,6 +232,7 @@
       "accession": "P0ABQ4",
       "category": "documented_interaction",
       "evidence_url": "https://www.rcsb.org/structure/7NAE",
+      "complex": {"pdb_id": "7NAE", "chain": "A", "ccd": "TOP", "ccd_inchikey": "IEDVJHCEMCRBQM-UHFFFAOYSA-N"},
       "note": "E. coli K-12의 전체 canonical DHFR 서열입니다. 다른 종·내성 변이체와 구분하며 NADPH 효과를 직접 모델링하지 않습니다.",
       "reference_affinity": null
     },
@@ -238,7 +241,8 @@
       "cid": 2519,
       "accession": "P29274",
       "category": "documented_interaction",
-      "evidence_url": "https://www1.rcsb.org/structure/5MZJ",
+      "evidence_url": "https://www.rcsb.org/structure/5MZP",
+      "complex": {"pdb_id": "5MZP", "chain": "A", "ccd": "CFF", "ccd_inchikey": "RYYVLZVUVIJVGH-UHFFFAOYSA-N", "construct_status": "modified"},
       "note": "A2A 수용체 길항제 예시입니다. 문헌의 구조용 변형 construct 대신 전체 canonical 서열을 입력합니다.",
       "reference_affinity": null
     },
@@ -247,7 +251,8 @@
       "cid": 2153,
       "accession": "P29274",
       "category": "documented_interaction",
-      "evidence_url": "https://www.guidetopharmacology.org/GRAC/LigandActivityRangeVisForward?ligandId=413",
+      "evidence_url": "https://www.rcsb.org/structure/5MZJ",
+      "complex": {"pdb_id": "5MZJ", "chain": "A", "ccd": "TEP", "ccd_inchikey": "ZFXYFBGIUFBOJW-UHFFFAOYSA-N", "construct_status": "modified"},
       "note": "A2A 수용체 길항제 예시입니다. 이 예시의 선택은 실험 Ki 또는 모델 성능 보증을 뜻하지 않습니다.",
       "reference_affinity": null
     }

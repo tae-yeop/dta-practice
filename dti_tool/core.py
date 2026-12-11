@@ -203,7 +203,7 @@ def _validate_adapter_output(payload):
         raise ToolError("INVALID_MODEL_OUTPUT", "Binder probability must be finite and between zero and one.")
 
 
-def execute_tool(arguments, on_model_event=None):
+def execute_tool(arguments, on_model_event=None, *, preparation_errors=None):
     """Internal untraced entrypoint; all public calls are recorded by runs.py."""
     if not isinstance(arguments, dict):
         return error_result("INVALID_ARGUMENT", "Input JSON must be an object.")
@@ -212,9 +212,17 @@ def execute_tool(arguments, on_model_event=None):
         return error_result("INVALID_ARGUMENT", "Unknown fields: " + ", ".join(sorted(set(arguments) - properties.keys())))
     if not {"smiles", "protein_sequence"} <= arguments.keys():
         return error_result("INVALID_ARGUMENT", "smiles and protein_sequence are required.")
+
+    def predict_one(pair, name):
+        issue = preparation_errors.get(name) if preparation_errors and isinstance(name, str) else None
+        if issue:
+            return error_result(issue.code, str(issue))
+        return _predict_dta(**pair)
+
     if "models" not in arguments:
-        result = _predict_dta(**arguments)
-        result["requested_model"] = arguments.get("model", MODEL)
+        name = arguments.get("model", MODEL)
+        result = predict_one(arguments, name)
+        result["requested_model"] = name
         return result
     models = arguments["models"]
     if ("model" in arguments or not isinstance(models, list) or not 1 <= len(models) <= len(MODELS)
@@ -228,7 +236,7 @@ def execute_tool(arguments, on_model_event=None):
     for name in models:
         if on_model_event:
             on_model_event("started", name, None)
-        result = _predict_dta(**pair, model=name)
+        result = predict_one({**pair, "model": name}, name)
         result["requested_model"] = name
         results.append(result)
         if on_model_event:

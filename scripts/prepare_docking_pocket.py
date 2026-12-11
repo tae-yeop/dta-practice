@@ -84,5 +84,28 @@ def prepare(target):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--target", choices=["a2a", "cox1"], default="a2a")
-    print(prepare(parser.parse_args().target))
+    inputs = parser.add_mutually_exclusive_group()
+    inputs.add_argument("--target", choices=["a2a", "cox1"])
+    inputs.add_argument("--input", type=Path, help="Input JSON containing protein_sequence.")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--online", action="store_true", help="Allow RCSB sequence search and coordinate download.")
+    source.add_argument("--cif", type=Path, help="Use a local mmCIF or mmCIF.gz with --chain and --ligand.")
+    parser.add_argument("--chain", help="Author chain ID.")
+    parser.add_argument("--ligand", help="Reference ligand CCD, optionally followed by its author residue ID (e.g. MZM:302).")
+    args = parser.parse_args()
+    if (args.online or args.cif or args.chain or args.ligand) and not args.input:
+        parser.error("Use --input with structure preparation options.")
+    if bool(args.cif) != bool(args.chain and args.ligand) or (args.chain or args.ligand) and not args.cif:
+        parser.error("Use --cif, --chain and --ligand together.")
+    if args.input:
+        from dti_tool.pocket_setup import prepare_pocket
+        from dti_tool.models import ToolError
+        try:
+            pair = json.loads(args.input.read_text(encoding="utf-8-sig"))
+            pocket = prepare_pocket(pair["protein_sequence"], online=args.online, cif_path=args.cif,
+                                    chain=args.chain, ligand=args.ligand)
+        except (ToolError, ValueError, OSError, KeyError) as exc:
+            parser.exit(1, f"{exc}\n")
+        print(json.dumps(pocket, indent=2))
+    else:
+        print(prepare(args.target or "a2a"))
